@@ -3,6 +3,7 @@ import { STORAGE_INVENTORY } from './storage-inventory';
 import type { CharacterState } from '$lib/types/character';
 import type { Fact, SessionSummary, ConversationTurn, Reminder } from '$lib/types/memory';
 import type { CompletedEventRecord } from '$lib/types/events';
+import { m } from '../paraglide/messages.js';
 
 // Database types with IndexedDB-friendly id handling
 export interface DBCharacterState extends Omit<CharacterState, 'id'> {
@@ -76,8 +77,7 @@ class UtsuwaDatabase extends Dexie {
 
 				// Read persona from localStorage
 				let personaName = 'Utsuwa';
-				let personaPrompt =
-					'You are a friendly AI assistant named Utsuwa. You communicate through a VRM avatar and can express emotions through facial expressions and gestures. Be helpful, conversational, and engaging.';
+				let personaPrompt: string = m.app_prompt_default();
 				let personaExtensions = {};
 
 				if (typeof window !== 'undefined') {

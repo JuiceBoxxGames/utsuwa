@@ -13,6 +13,7 @@
 	import ServicesStep from './steps/ServicesStep.svelte';
 	import ModeStep from './steps/ModeStep.svelte';
 	import CompleteStep from './steps/CompleteStep.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	interface Props {
 		onComplete: () => void;
@@ -85,11 +86,11 @@
 	<Dialog.Content bind:ref={panel} onEscapeKeydown={event => event.preventDefault()} onInteractOutside={event => event.preventDefault()}>
 	{#snippet child({ props })}
 	<div {...props} class="modal-container" out:pop={{ duration: 220, y: 12 }}>
-		<Dialog.Title class="sr-only">Set up your companion</Dialog.Title>
-		<Dialog.Description class="sr-only">A few short steps. Chat and voice can be set up later.</Dialog.Description>
+		<Dialog.Title class="sr-only">{m.app_onb_setup_title()}</Dialog.Title>
+		<Dialog.Description class="sr-only">{m.app_onb_setup_desc()}</Dialog.Description>
 		<!-- Progress dots (hidden on complete step) -->
 		{#if currentStep !== 'complete'}
-			<div class="progress-dots" aria-label={`Setup step ${currentStepIndex + 1} of ${steps.length}`}>
+			<div class="progress-dots" aria-label={m.app_onb_step_progress({ current: currentStepIndex + 1, total: steps.length })}>
 				{#each steps as step, i}
 					<div
 						class="dot"
