@@ -6,9 +6,21 @@
 	import { Icon } from '$lib/components/ui';
 	import { localPath } from '$lib/config/links';
 	import { mcpStore } from '$lib/stores/mcp.svelte';
+	import Select from '$lib/components/ui/Select.svelte';
+	import { getLocale, locales, setLocale } from '$lib/paraglide/runtime';
 
 	let { children } = $props();
 	let query = $state('');
+	let locale = $state(getLocale() as 'en' | 'ja' | 'ru');
+	const localeOptions = [
+		{ value: 'en', label: 'English' },
+		{ value: 'ja', label: '日本語' },
+		{ value: 'ru', label: 'Русский' }
+	] as const;
+	function changeLocale(next: 'en' | 'ja' | 'ru') {
+		locale = next;
+		setLocale(next, { reload: true });
+	}
 	let searchInput: HTMLInputElement;
 	const navItems = $derived([
 		{ href: localPath('app', '/settings/persona'), label: 'Character', icon: 'persona', keywords: 'avatar personality name companion mode system prompt instructions' },
@@ -63,6 +75,9 @@
 			{/each}
 		</nav>
 		<div class="sidebar-footer">
+			<div class="locale-picker">
+				<Select value={locale} options={localeOptions} onchange={changeLocale} label="Language" />
+			</div>
 			<a href={localPath('app')} class="back-button" aria-label="Back"><Icon name="chevron-left" size={16} /><span>Back to companion</span><kbd>esc</kbd></a>
 		</div>
 	</aside>
@@ -89,6 +104,8 @@
 	.nav-item.active { background: var(--t3-sidebar-row-selected); color: var(--t3-sidebar-foreground); font-weight: 500; }
 	.nav-label { flex: 1; }
 	.sidebar-footer { margin-top: auto; padding-top: 16px; }
+	.locale-picker { padding: 0 10px 8px; }
+	.locale-picker :global(.ui-select-trigger) { width: 100%; }
 	.back-button { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 6px 10px; border-radius: var(--control-radius); color: var(--t3-sidebar-muted-foreground); font-size: 13px; text-decoration: none; }
 	.back-button:hover { background: var(--t3-sidebar-row-hover); color: var(--text-primary); }
 	.back-button kbd { margin-left: auto; }
