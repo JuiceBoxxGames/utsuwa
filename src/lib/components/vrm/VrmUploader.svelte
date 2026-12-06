@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Icon } from '$lib/components/ui';
+	import { m } from '$lib/paraglide/messages';
 	import { isTauri } from '$lib/services/platform/platform';
 
 	interface Props {
@@ -15,7 +16,7 @@
 		try {
 			await onUpload(file);
 		} catch (e) {
-			uploadError = e instanceof Error ? e.message : "Couldn't add that model.";
+			uploadError = e instanceof Error ? e.message : m.app_ui_couldnt_add_model();
 		}
 	}
 	let fileInput: HTMLInputElement;
@@ -113,11 +114,11 @@
 	<div class="icon">
 		<Icon name="upload" size={32} strokeWidth={1.5} />
 	</div>
-	<span class="label">Upload VRM</span>
+	<span class="label">{m.app_ui_upload_vrm()}</span>
 	{#if uploadError}
 		<span class="hint error" role="alert">{uploadError}</span>
 	{:else}
-		<span class="hint">Drag & drop or click to browse</span>
+		<span class="hint">{m.app_ui_drag_drop_browse()}</span>
 	{/if}
 </div>
 

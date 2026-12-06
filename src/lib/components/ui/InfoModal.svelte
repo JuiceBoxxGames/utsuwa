@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Icon } from '$lib/components/ui';
+	import { m } from '$lib/paraglide/messages';
 	import { onMount } from 'svelte';
 	import { Dialog } from 'bits-ui';
 	import { DOCS_URL } from '$lib/config/site';
@@ -17,17 +18,17 @@
 	const updateStatusText = $derived.by(() => {
 		switch (updaterStore.status) {
 			case 'checking':
-				return 'Checking for updates…';
+				return m.app_ui_checking_updates();
 			case 'uptodate':
-				return "You're on the latest version";
+				return m.app_ui_on_latest_version();
 			case 'available':
-				return `Update available: Utsuwa ${updaterStore.availableVersion}`;
+				return m.app_ui_update_available_version({ version: updaterStore.availableVersion ?? '' });
 			case 'downloading':
-				return `Downloading… ${updaterStore.progress}%`;
+				return m.app_ui_downloading_progress({ progress: updaterStore.progress });
 			case 'ready':
-				return 'Update installed. Restarting…';
+				return m.app_ui_update_installed_restarting();
 			case 'error':
-				return updaterStore.errorMessage ?? 'Update check failed';
+				return updaterStore.errorMessage ?? m.app_ui_update_check_failed();
 			default:
 				return '';
 		}
@@ -38,23 +39,47 @@
 	);
 
 	// System info
-	let sttSupport = $state('Checking...');
-	let webglSupport = $state('Checking...');
-	let storageStatus = $state('Checking...');
+	type SupportStatus = 'checking' | 'supported' | 'unsupported';
+	type StorageStatus = 'checking' | 'available' | 'unavailable';
+	let sttSupport = $state<SupportStatus>('checking');
+	let webglSupport = $state<SupportStatus>('checking');
+	let storageStatus = $state<StorageStatus>('checking');
+
+	function supportText(status: SupportStatus): string {
+		switch (status) {
+			case 'supported':
+				return m.app_ui_supported();
+			case 'unsupported':
+				return m.app_ui_unsupported();
+			default:
+				return m.app_ui_checking();
+		}
+	}
+
+	function storageText(status: StorageStatus): string {
+		switch (status) {
+			case 'available':
+				return m.app_ui_available();
+			case 'unavailable':
+				return m.app_ui_unavailable();
+			default:
+				return m.app_ui_checking();
+		}
+	}
 
 	onMount(() => {
 		const SpeechRecognition = (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
-		sttSupport = SpeechRecognition ? 'Supported' : 'Unsupported';
+		sttSupport = SpeechRecognition ? 'supported' : 'unsupported';
 
 		try {
 			const canvas = document.createElement('canvas');
 			const gl = canvas.getContext('webgl2') || canvas.getContext('webgl');
-			webglSupport = gl ? 'Supported' : 'Unsupported';
+			webglSupport = gl ? 'supported' : 'unsupported';
 		} catch {
-			webglSupport = 'Unsupported';
+			webglSupport = 'unsupported';
 		}
 
-		storageStatus = 'indexedDB' in window ? 'Available' : 'Unavailable';
+		storageStatus = 'indexedDB' in window ? 'available' : 'unavailable';
 	});
 
 	// Always open the docs subdomain; on desktop route it to the system browser.
@@ -72,16 +97,16 @@
  <Dialog.Content>
  {#snippet child({ props })}
  <div {...props} class="modal-container ui-dialog">
-  <Dialog.Title class="sr-only">About Utsuwa</Dialog.Title>
-  <Dialog.Description class="sr-only">App information, documentation, and device support.</Dialog.Description>
-		<button class="close-btn btn btn-ghost btn-icon" onclick={onClose} aria-label="Close">
+  <Dialog.Title class="sr-only">{m.app_ui_about_utsuwa()}</Dialog.Title>
+  <Dialog.Description class="sr-only">{m.app_ui_about_utsuwa_desc()}</Dialog.Description>
+		<button class="close-btn btn btn-ghost btn-icon" onclick={onClose} aria-label={m.app_ui_close()}>
 			<Icon name="x" size={16} />
 		</button>
 
 		<!-- Hero -->
 		<div class="hero">
 			<span class="app-logo" role="img" aria-label="Utsuwa"></span>
-			<p id="modal-title" class="tagline">Open-source AI companion</p>
+			<p id="modal-title" class="tagline">{m.app_ui_open_source_companion()}</p>
 			<div class="hero-meta">
 				<span class="ui-badge">{version}</span>
 				{#if isTauri()}
@@ -92,7 +117,7 @@
 						disabled={updateBusy}
 					>
 						<Icon name={updaterStore.status === 'available' ? 'download' : 'refresh-cw'} size={12} />
-						<span>{updaterStore.status === 'available' ? 'Install & restart' : 'Check for updates'}</span>
+						<span>{updaterStore.status === 'available' ? m.app_ui_install_restart() : m.app_ui_check_for_updates()}</span>
 					</button>
 				{/if}
 			</div>
@@ -125,30 +150,30 @@
 				class="link-row"
 			>
 				<span class="row-icon"><Icon name="file-text" size={18} /></span>
-				<span class="row-label">Documentation</span>
+				<span class="row-label">{m.app_ui_documentation()}</span>
 				<span class="row-ext"><Icon name="external-link" size={14} /></span>
 			</a>
 		</nav>
 
 		<!-- System -->
-		<p class="sys-label">System</p>
+		<p class="sys-label">{m.app_ui_system()}</p>
 		<div class="sys-list">
 			<div class="sys-row">
-				<span class="sys-name">Speech recognition</span>
-				<span class="sys-val" class:ok={sttSupport === 'Supported'} class:bad={sttSupport === 'Unsupported'}>
-					<span class="dot"></span>{sttSupport}
+				<span class="sys-name">{m.app_ui_speech_recognition()}</span>
+				<span class="sys-val" class:ok={sttSupport === 'supported'} class:bad={sttSupport === 'unsupported'}>
+					<span class="dot"></span>{supportText(sttSupport)}
 				</span>
 			</div>
 			<div class="sys-row">
-				<span class="sys-name">3D graphics</span>
-				<span class="sys-val" class:ok={webglSupport === 'Supported'} class:bad={webglSupport === 'Unsupported'}>
-					<span class="dot"></span>{webglSupport}
+				<span class="sys-name">{m.app_ui_3d_graphics()}</span>
+				<span class="sys-val" class:ok={webglSupport === 'supported'} class:bad={webglSupport === 'unsupported'}>
+					<span class="dot"></span>{supportText(webglSupport)}
 				</span>
 			</div>
 			<div class="sys-row">
-				<span class="sys-name">Local storage</span>
-				<span class="sys-val" class:ok={storageStatus === 'Available'} class:bad={storageStatus === 'Unavailable'}>
-					<span class="dot"></span>{storageStatus}
+				<span class="sys-name">{m.app_ui_local_storage()}</span>
+				<span class="sys-val" class:ok={storageStatus === 'available'} class:bad={storageStatus === 'unavailable'}>
+					<span class="dot"></span>{storageText(storageStatus)}
 				</span>
 			</div>
 		</div>

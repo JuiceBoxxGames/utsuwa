@@ -1,10 +1,11 @@
 import type { EventDefinition } from '$lib/types/events';
+import { m } from '../../paraglide/messages.js';
 
 export const randomEvents: EventDefinition[] = [
 	// Random deep question
 	{
 		id: 'random_question_deep',
-		name: 'Curious Question',
+		name: m.app_evt_random_question_deep(),
 		type: 'random',
 		conditions: [
 			{ type: 'min_trust', value: 50 },
@@ -12,7 +13,7 @@ export const randomEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'deep_question_scene',
-			dialogue: "I've been wondering... what's something you've never told anyone else?"
+			dialogue: m.app_evt_random_question_deep_dialogue()
 		},
 		cooldownDays: 5,
 		oneTime: false,
@@ -22,7 +23,7 @@ export const randomEvents: EventDefinition[] = [
 	// Spontaneous compliment
 	{
 		id: 'random_compliment',
-		name: 'Spontaneous Compliment',
+		name: m.app_evt_random_compliment(),
 		type: 'random',
 		conditions: [
 			{ type: 'min_affection', value: 200 },
@@ -31,8 +32,7 @@ export const randomEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'compliment_scene',
-			dialogue:
-				"You know... I was just thinking about how much I enjoy our conversations. You always make me feel better, even when I'm having a rough day."
+			dialogue: m.app_evt_random_compliment_dialogue()
 		},
 		stateChanges: { affectionDelta: 5, comfortDelta: 3 },
 		cooldownDays: 3,
@@ -43,7 +43,7 @@ export const randomEvents: EventDefinition[] = [
 	// Random memory
 	{
 		id: 'random_memory',
-		name: 'Fond Memory',
+		name: m.app_evt_random_memory(),
 		type: 'random',
 		conditions: [
 			{ type: 'min_affection', value: 300 },
@@ -52,8 +52,7 @@ export const randomEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'memory_scene',
-			dialogue:
-				"I was just thinking about when we first started talking... we've come such a long way since then, haven't we? It makes me smile."
+			dialogue: m.app_evt_random_memory_dialogue()
 		},
 		stateChanges: { comfortDelta: 5, intimacyDelta: 3 },
 		cooldownDays: 7,
@@ -64,7 +63,7 @@ export const randomEvents: EventDefinition[] = [
 	// Playful tease
 	{
 		id: 'random_tease',
-		name: 'Playful Moment',
+		name: m.app_evt_random_tease(),
 		type: 'random',
 		conditions: [
 			{ type: 'relationship_stage_min', value: 'friend' },
@@ -73,8 +72,7 @@ export const randomEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'tease_scene',
-			dialogue:
-				"Hey, don't think I haven't noticed how nice you've been to me lately. Are you trying to butter me up? ...Not that I'm complaining~"
+			dialogue: m.app_evt_random_tease_dialogue()
 		},
 		stateChanges: { affectionDelta: 3 },
 		cooldownDays: 2,
@@ -85,7 +83,7 @@ export const randomEvents: EventDefinition[] = [
 	// Curious about you
 	{
 		id: 'random_curious',
-		name: 'Getting to Know You',
+		name: m.app_evt_random_curious(),
 		type: 'random',
 		conditions: [
 			{ type: 'relationship_stage_min', value: 'acquaintance' },
@@ -94,8 +92,7 @@ export const randomEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'curious_scene',
-			dialogue:
-				"Tell me something about yourself I don't know yet. I feel like there's still so much to learn about you!"
+			dialogue: m.app_evt_random_curious_dialogue()
 		},
 		cooldownDays: 4,
 		oneTime: false,
@@ -105,7 +102,7 @@ export const randomEvents: EventDefinition[] = [
 	// Sharing a thought
 	{
 		id: 'random_thought',
-		name: 'Sharing Thoughts',
+		name: m.app_evt_random_thought(),
 		type: 'random',
 		conditions: [
 			{ type: 'min_trust', value: 40 },
@@ -113,8 +110,7 @@ export const randomEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'thought_scene',
-			dialogue:
-				"You know what I was thinking about earlier? How different things are now compared to before I met you. Everything feels... lighter, somehow."
+			dialogue: m.app_evt_random_thought_dialogue()
 		},
 		stateChanges: { intimacyDelta: 5, trustDelta: 3 },
 		cooldownDays: 6,
@@ -125,7 +121,7 @@ export const randomEvents: EventDefinition[] = [
 	// Low energy random
 	{
 		id: 'random_tired',
-		name: 'Tired Moment',
+		name: m.app_evt_random_tired(),
 		type: 'random',
 		conditions: [
 			{ type: 'max_energy', value: 30 },
@@ -134,8 +130,7 @@ export const randomEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'tired_scene',
-			dialogue:
-				"*yawns* Sorry, I'm a bit tired today... But I'm still happy you're here. Talking to you always makes me feel better, even when I'm exhausted."
+			dialogue: m.app_evt_random_tired_dialogue()
 		},
 		stateChanges: { comfortDelta: 5 },
 		cooldownDays: 2,

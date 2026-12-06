@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Scene, SceneChoice, EventType } from '$lib/types/events';
 	import type { StateUpdates } from '$lib/types/character';
+	import { m } from '$lib/paraglide/messages';
 	import { Icon } from '$lib/components/ui';
 	import { Dialog } from 'bits-ui';
 	import { tick } from 'svelte';
@@ -20,7 +21,9 @@
 		onClose: () => void;
 	}
 
-	let { scene, pending = false, eventName, eventType, companionName = 'Companion', overlay = false, onComplete, onClose }: Props = $props();
+	let { scene, pending = false, eventName, eventType, companionName, overlay = false, onComplete, onClose }: Props = $props();
+
+	const speakerName = $derived(companionName || m.app_ui_companion_fallback());
 
 	// Get icon based on event type
 	const eventIcon = $derived.by(() => {
@@ -105,7 +108,7 @@
 					</h2>
 				{/snippet}
 			</Dialog.Title>
-			<button class="btn btn-ghost btn-icon" onclick={onClose} aria-label="Close">
+			<button class="btn btn-ghost btn-icon" onclick={onClose} aria-label={m.app_ui_close()}>
 				<Icon name="x" size={16} />
 			</button>
 		</div>
@@ -115,25 +118,25 @@
 			{#key pending ? 'pending' : phase}
 				<div class="phase-wrap" in:pop={{ duration: 260, y: 10 }}>
 			{#if pending}
-				<div class="scene-waiting" role="status" aria-label="{companionName} is writing">
-					<div class="speaker-name">{companionName}</div>
+				<div class="scene-waiting" role="status" aria-label={m.app_ui_companion_writing({ name: speakerName })}>
+					<div class="speaker-name">{speakerName}</div>
 					<div class="waiting-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-					<button class="btn btn-primary" disabled>Continue</button>
+					<button class="btn btn-primary" disabled>{m.app_ui_continue()}</button>
 				</div>
 			{:else if phase === 'intro' && scene.intro}
 				<div class="scene-intro">
 					<p class="intro-text">{scene.intro}</p>
-					<button class="btn btn-primary" onclick={advance}>Continue</button>
+					<button class="btn btn-primary" onclick={advance}>{m.app_ui_continue()}</button>
 				</div>
 			{/if}
 
 			<!-- Dialogue phase -->
 			{#if phase === 'dialogue' && scene.dialogue}
 				<div class="scene-dialogue">
-					<div class="speaker-name">{companionName}</div>
+					<div class="speaker-name">{speakerName}</div>
 					<p class="dialogue-text">"{scene.dialogue}"</p>
 					{#if !scene.choices || scene.choices.length === 0}
-						<button class="btn btn-primary" onclick={advance}>Continue</button>
+						<button class="btn btn-primary" onclick={advance}>{m.app_ui_continue()}</button>
 					{/if}
 				</div>
 			{/if}
@@ -141,7 +144,7 @@
 			<!-- Choices phase -->
 			{#if phase === 'choices' && scene.choices}
 				<div class="scene-choices">
-					<div class="speaker-name">{companionName}</div>
+					<div class="speaker-name">{speakerName}</div>
 					<p class="dialogue-text">"{scene.dialogue}"</p>
 					<ChoiceDialog choices={scene.choices} onSelect={handleChoice} />
 				</div>
@@ -151,12 +154,12 @@
 			{#if phase === 'response' && selectedChoice}
 				<div class="scene-response">
 					<div class="your-choice">
-						<span class="choice-label">You said:</span>
+						<span class="choice-label">{m.app_ui_you_said()}</span>
 						<p class="choice-text">"{selectedChoice.text}"</p>
 					</div>
-					<div class="speaker-name">{companionName}</div>
+					<div class="speaker-name">{speakerName}</div>
 					<p class="dialogue-text">"{selectedChoice.response}"</p>
-					<button class="btn btn-primary" onclick={advance}>Continue</button>
+					<button class="btn btn-primary" onclick={advance}>{m.app_ui_continue()}</button>
 				</div>
 			{/if}
 
@@ -164,12 +167,12 @@
 			{#if phase === 'outro' && scene.outro}
 				<div class="scene-outro">
 					<p class="outro-text">{scene.outro}</p>
-					<button class="btn btn-primary" onclick={advance}>Finish</button>
+					<button class="btn btn-primary" onclick={advance}>{m.app_ui_finish()}</button>
 				</div>
 			{/if}
 
 			{#if phase !== 'choices' && !pending}
-				<div class="hint">Click to continue</div>
+				<div class="hint">{m.app_ui_click_to_continue()}</div>
 			{/if}
 				</div>
 			{/key}

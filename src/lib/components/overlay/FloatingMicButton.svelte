@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Icon } from '$lib/components/ui';
 	import { sttStore } from '$lib/stores/stt.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	interface Props {
 		onTranscript: (text: string) => void;
@@ -28,13 +29,13 @@
 	<div class="recording-container">
 		<div class="listening-pill">
 			<span class="listening-dot"></span>
-			<span class="listening-text">Listening</span>
+			<span class="listening-text">{m.app_overlay_listening()}</span>
 		</div>
 		<button
 			class="floating-mic-btn recording"
 			onclick={handleClick}
-			aria-label="Stop recording"
-			title="Stop recording"
+			aria-label={m.app_chat_stop_recording()}
+			title={m.app_chat_stop_recording()}
 		>
 			<span class="icon-inner">
 				<Icon name="stop" size={18} />
@@ -45,12 +46,12 @@
 {:else if isTranscribing}
 	<div class="recording-container">
 		<div class="listening-pill transcribing-pill">
-			<span class="listening-text">Transcribing...</span>
+			<span class="listening-text">{m.app_chat_transcribing()}</span>
 		</div>
 		<button
 			class="floating-mic-btn transcribing"
 			disabled
-			aria-label="Transcribing"
+			aria-label={m.app_chat_transcribing()}
 		>
 			<span class="icon-inner">
 				<Icon name="loader" size={20} />
@@ -61,8 +62,8 @@
 	<button
 		class="floating-mic-btn"
 		onclick={handleClick}
-		aria-label="Quick voice input"
-		title="Quick voice input"
+		aria-label={m.app_overlay_quick_voice()}
+		title={m.app_overlay_quick_voice()}
 	>
 		<span class="icon-inner">
 			<Icon name="mic" size={20} />

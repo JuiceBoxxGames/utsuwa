@@ -33,6 +33,7 @@
 	import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 	import { startCompanionSession } from '$lib/services/session/companion-session';
 	import { createEventSession } from '$lib/services/session/event-session.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	let latestResponse = $state('');
 	let isTyping = $state(false);
@@ -169,7 +170,7 @@
 
 			if (!mainWindow) {
 				// Main window was closed — don't hide overlay or user loses the app
-				windowError = 'The main window is unavailable. Your companion is still here.';
+				windowError = m.app_overlay_main_unavailable();
 				return;
 			}
 
@@ -180,7 +181,7 @@
 			const overlay = getCurrentWindow();
 			await overlay.hide();
 		} catch (e) {
-			windowError = 'Could not open the main window. Try again.';
+			windowError = m.app_overlay_open_failed();
 			console.error('Failed to exit overlay:', e);
 		}
 	}
@@ -214,8 +215,8 @@
 <svelte:window onkeydown={async event => {
 	if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
 	if ((event.target as HTMLElement).closest('[role="dialog"], [role="menu"], [role="listbox"]')) return;
-	if (showCamera) { event.preventDefault(); showCamera = false; await tick(); document.querySelector<HTMLButtonElement>('[aria-label="Camera settings"]')?.focus(); }
-	else if (chatExpanded) { event.preventDefault(); overlayStore.setChatExpanded(false); await tick(); document.querySelector<HTMLButtonElement>('[aria-label="Open chat"]')?.focus(); }
+	if (showCamera) { event.preventDefault(); showCamera = false; await tick(); document.querySelector<HTMLButtonElement>('.rail-btn-camera')?.focus(); }
+	else if (chatExpanded) { event.preventDefault(); overlayStore.setChatExpanded(false); await tick(); document.querySelector<HTMLButtonElement>('.floating-chat-icon')?.focus(); }
 }} />
 <ScreenWakeLock />
 <McpConfirmDialog />
@@ -237,22 +238,22 @@
 			onpointerup={onResizeEnd}
 			onpointercancel={onResizeEnd}
 			role="separator"
-			aria-label="Resize overlay"
-			title="Drag to resize"
+			aria-label={m.app_overlay_resize()}
+			title={m.app_overlay_drag_resize()}
 		></div>
 	{/if}
 
 	<!-- Control rail (revealed on hover) -->
 	<div class="overlay-rail">
-		<button class="rail-btn" onclick={() => exitToMain()} aria-label="Exit to main app" title="Back to app">
+		<button class="rail-btn" onclick={() => exitToMain()} aria-label={m.app_overlay_exit()} title={m.app_overlay_back_to_app()}>
 			<Icon name="chevron-left" size={15} />
 		</button>
 		<button
-			class="rail-btn"
+			class="rail-btn rail-btn-camera"
 			class:rail-btn-active={showCamera}
 			onclick={() => (showCamera = !showCamera)}
-			aria-label="Camera settings" aria-expanded={showCamera}
-			title="Camera"
+			aria-label={m.app_overlay_camera_settings()} aria-expanded={showCamera}
+			title={m.app_overlay_camera()}
 		>
 			<Icon name="video" size={15} />
 		</button>
@@ -261,8 +262,8 @@
 			class:rail-btn-active={positionLocked}
 			onclick={toggleLock}
 			aria-pressed={positionLocked}
-			aria-label={positionLocked ? 'Unlock position' : 'Lock position'}
-			title={positionLocked ? 'Position locked' : 'Lock position'}
+			aria-label={positionLocked ? m.app_overlay_unlock() : m.app_overlay_lock()}
+			title={positionLocked ? m.app_overlay_position_locked() : m.app_overlay_lock()}
 		>
 			<Icon name={positionLocked ? 'lock' : 'lock-open'} size={15} />
 		</button>
@@ -303,7 +304,7 @@
 		</div>
 	{/if}
 
-	{#if windowError}<div class="window-error" role="alert"><span>{windowError}</span><button class="btn btn-ghost btn-sm" aria-label="Dismiss window error" onclick={() => windowError = ''}><Icon name="x" size={14} /></button></div>{/if}
+	{#if windowError}<div class="window-error" role="alert"><span>{windowError}</span><button class="btn btn-ghost btn-sm" aria-label={m.app_overlay_dismiss()} onclick={() => windowError = ''}><Icon name="x" size={14} /></button></div>{/if}
 	<Toasts placement="bottom" />
 
 	<!-- Picture panel: the compact sheet keeps the companion visible -->

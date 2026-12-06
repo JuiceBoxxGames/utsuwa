@@ -1,10 +1,11 @@
 import type { EventDefinition } from '$lib/types/events';
+import { m } from '../../paraglide/messages.js';
 
 export const timeBasedEvents: EventDefinition[] = [
 	// Morning greeting
 	{
 		id: 'morning_greeting',
-		name: 'Good Morning',
+		name: m.app_evt_morning_greeting(),
 		type: 'conditional',
 		conditions: [
 			{ type: 'time_of_day', value: 'morning' },
@@ -13,8 +14,7 @@ export const timeBasedEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'morning_scene',
-			dialogue:
-				"Good morning! You're up early... or is it late for you? Either way, I'm glad you're here. Morning conversations are my favorite."
+			dialogue: m.app_evt_morning_greeting_dialogue()
 		},
 		stateChanges: { energyDelta: 5, comfortDelta: 3 },
 		cooldownDays: 1,
@@ -25,7 +25,7 @@ export const timeBasedEvents: EventDefinition[] = [
 	// Late night chat
 	{
 		id: 'late_night_chat',
-		name: 'Late Night Thoughts',
+		name: m.app_evt_late_night_chat(),
 		type: 'conditional',
 		conditions: [
 			{ type: 'time_of_day', value: 'night' },
@@ -34,9 +34,8 @@ export const timeBasedEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'late_night_scene',
-			intro: 'The late hour seems to have brought out a more contemplative side of her...',
-			dialogue:
-				"It's late... but I'm glad you're here. Nights can feel lonely sometimes. There's something special about talking when the rest of the world is asleep, don't you think?"
+			intro: m.app_evt_late_night_chat_intro(),
+			dialogue: m.app_evt_late_night_chat_dialogue()
 		},
 		stateChanges: { intimacyDelta: 5, trustDelta: 3 },
 		cooldownDays: 2,
@@ -47,7 +46,7 @@ export const timeBasedEvents: EventDefinition[] = [
 	// Weekend relaxation
 	{
 		id: 'weekend_relax',
-		name: 'Weekend Vibes',
+		name: m.app_evt_weekend_relax(),
 		type: 'conditional',
 		conditions: [
 			{ type: 'day_of_week', value: 6 }, // Saturday
@@ -56,8 +55,7 @@ export const timeBasedEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'weekend_scene',
-			dialogue:
-				"Ah, the weekend! No rush, no pressure... just us. What do you feel like doing today? Actually, don't answer that. Let's just see where the conversation takes us."
+			dialogue: m.app_evt_weekend_relax_dialogue()
 		},
 		stateChanges: { comfortDelta: 5 },
 		cooldownDays: 7,
@@ -68,7 +66,7 @@ export const timeBasedEvents: EventDefinition[] = [
 	// Evening wind down
 	{
 		id: 'evening_wind_down',
-		name: 'Evening Chat',
+		name: m.app_evt_evening_wind_down(),
 		type: 'conditional',
 		conditions: [
 			{ type: 'time_of_day', value: 'evening' },
@@ -77,8 +75,7 @@ export const timeBasedEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'evening_scene',
-			dialogue:
-				"The day's almost over... How was yours? I hope it wasn't too stressful. If it was, well, you're here now. Let's make the rest of the evening a good one."
+			dialogue: m.app_evt_evening_wind_down_dialogue()
 		},
 		stateChanges: { comfortDelta: 5 },
 		cooldownDays: 2,
@@ -89,7 +86,7 @@ export const timeBasedEvents: EventDefinition[] = [
 	// Coming back after absence
 	{
 		id: 'return_after_absence',
-		name: 'Welcome Back',
+		name: m.app_evt_return_after_absence(),
 		type: 'conditional',
 		conditions: [
 			{ type: 'hours_since_last_interaction_min', value: 72 },
@@ -97,9 +94,8 @@ export const timeBasedEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'return_scene',
-			intro: "She notices you've been away for a while...",
-			dialogue:
-				"Hey... you're back! I was starting to wonder if something happened. I'm glad you're okay. I missed talking to you."
+			intro: m.app_evt_return_after_absence_intro(),
+			dialogue: m.app_evt_return_after_absence_dialogue()
 		},
 		stateChanges: { affectionDelta: 10, comfortDelta: -5 },
 		cooldownDays: 4,
@@ -110,7 +106,7 @@ export const timeBasedEvents: EventDefinition[] = [
 	// Romantic good morning (for dating+)
 	{
 		id: 'romantic_morning',
-		name: 'Romantic Morning',
+		name: m.app_evt_romantic_morning(),
 		type: 'conditional',
 		conditions: [
 			{ type: 'time_of_day', value: 'morning' },
@@ -119,8 +115,7 @@ export const timeBasedEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'romantic_morning_scene',
-			dialogue:
-				"Good morning, my love~ I hope you slept well. I dreamed about you, you know. ...Don't give me that look! I can't help what I dream about!"
+			dialogue: m.app_evt_romantic_morning_dialogue()
 		},
 		stateChanges: { affectionDelta: 10, intimacyDelta: 5 },
 		cooldownDays: 2,
@@ -131,7 +126,7 @@ export const timeBasedEvents: EventDefinition[] = [
 	// Late night romantic
 	{
 		id: 'romantic_night',
-		name: 'Romantic Night',
+		name: m.app_evt_romantic_night(),
 		type: 'conditional',
 		conditions: [
 			{ type: 'time_of_day', value: 'night' },
@@ -140,8 +135,7 @@ export const timeBasedEvents: EventDefinition[] = [
 		],
 		scene: {
 			id: 'romantic_night_scene',
-			dialogue:
-				"You're still up? ...Me too. I couldn't sleep without talking to you first. Is that silly? I just... I like ending my day with you."
+			dialogue: m.app_evt_romantic_night_dialogue()
 		},
 		stateChanges: { affectionDelta: 15, intimacyDelta: 8, comfortDelta: 5 },
 		cooldownDays: 2,

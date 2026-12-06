@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { imageSearchStore } from '$lib/stores/image-search.svelte'
+	import { m } from '$lib/paraglide/messages'
 	import {
 		closeImages,
 		fetchImageAsDataUrl,
@@ -281,13 +282,17 @@
 		closePictures()
 	}
 
+	function openImageLabel(url: string): string {
+		return imageOpenLabel(url) === 'Open source' ? m.app_ui_open_source() : m.app_ui_open_picture();
+	}
+
 	async function openImage(url: string) {
 		openError = null
 		const outcome = await openImageResult(url)
 		if (outcome === 'blocked') {
-			openError = 'Your browser blocked the new tab. Allow pop-ups for this site and try again.'
+			openError = m.app_ui_search_open_blocked()
 		} else if (outcome === 'failed') {
-			openError = 'This picture could not be opened. The host may block direct downloads.'
+			openError = m.app_ui_search_open_failed()
 		}
 	}
 
@@ -322,8 +327,8 @@
 {#if loadingFresh}
 	<div class="search-status" role="status" aria-live="polite">
 		<Icon name="refresh" size={16} />
-		<span>Searching pictures…</span>
-		<button class="status-cancel" onclick={closePictures} aria-label="Cancel picture search">
+		<span>{m.app_ui_searching_pictures()}</span>
+		<button class="status-cancel" onclick={closePictures} aria-label={m.app_ui_cancel_picture_search()}>
 			<Icon name="x" size={12} />
 		</button>
 	</div>
@@ -349,12 +354,12 @@
 			<div class="modal-header" class:dragging={drag !== null} onpointerdown={startDrag}>
 				<div class="modal-title">
 					<Icon name="image" size={18} />
-					<h2 id="image-search-title">Pictures</h2>
+					<h2 id="image-search-title">{m.app_ui_pictures()}</h2>
 					{#if imageSearchStore.currentQuery}
 						<span class="query-label">{imageSearchStore.currentQuery}</span>
 					{/if}
 				</div>
-				<button class="close-btn" onclick={() => closePictures()} aria-label="Close">
+				<button class="close-btn" onclick={() => closePictures()} aria-label={m.app_ui_close()}>
 					<Icon name="x" size={14} />
 				</button>
 			</div>
@@ -364,24 +369,22 @@
 				{#if anyMissing}
 					<p class="thumb-hint" role="status">
 						{#if !fetchCap?.available}
-							No file-fetch tool is configured yet. Previews load through the
-							<code>fetch_file_from_url</code> MCP tool under Settings > MCP; enable it, then
-							<button type="button" class="thumb-retry" onclick={retryPreviews}>retry</button>.
+							{m.app_ui_thumb_no_tool_before()}
+							<code>fetch_file_from_url</code>
+							{m.app_ui_thumb_no_tool_after()}
+							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>.
 						{:else if fetchCap.blocked}
-							<code>fetch_file_from_url</code> is listed in <code>PUBLIC_MCP_CONFIRM_TOOLS</code>,
-							so previews cannot be fetched automatically. Remove it from that list under
-							Settings > MCP, then
-							<button type="button" class="thumb-retry" onclick={retryPreviews}>retry</button>.
+							<code>fetch_file_from_url</code>
+							{m.app_ui_thumb_blocked_mid()}
+							<code>PUBLIC_MCP_CONFIRM_TOOLS</code>{m.app_ui_thumb_blocked_after()}
+							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>.
 						{:else if fetchCap.asksFirst}
-							"Ask before running tools" is on for your file-fetch server, so only the
-							first preview is requested instead of one confirmation per picture. Turn
-							it off under Settings > MCP to load every preview, then
-							<button type="button" class="thumb-retry" onclick={retryPreviews}>retry</button>.
+							{m.app_ui_thumb_ask_before_on()}
+							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>.
 						{:else}
-							Some previews could not be loaded from their source, for example because the
-							host blocks hotlinking or the file is gone. The file-fetch tool is
-							configured; <button type="button" class="thumb-retry" onclick={retryPreviews}>retry</button>
-							may help, or open the picture directly.
+							{m.app_ui_thumb_missing_before()}
+							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>
+							{m.app_ui_thumb_missing_after()}
 						{/if}
 					</p>
 				{/if}
@@ -393,21 +396,21 @@
 						<Icon name="alert" size={32} />
 						<p>{errorCopy.message}</p>
 						{#if errorCopy.settings}
-							<a class="settings-link" href="/app/settings/mcp">Open Settings > MCP</a>
+							<a class="settings-link" href="/app/settings/mcp">{m.app_ui_open_settings_mcp()}</a>
 						{/if}
 					</div>
 				{:else if imageSearchStore.results.length === 0}
 					<div class="empty-state">
 						<Icon name="image" size={32} />
-						<p>No pictures found</p>
+						<p>{m.app_ui_no_pictures_found()}</p>
 					</div>
 				{:else}
 					{#if imageSearchStore.status === 'loading'}
-						<p class="panel-notice" role="status">Loading pictures…</p>
+						<p class="panel-notice" role="status">{m.app_ui_loading_pictures()}</p>
 					{:else if imageSearchStore.notice}
 						<p class="panel-notice" role="status">{imageSearchStore.notice}</p>
 					{/if}
-					<div class="image-grid" role="radiogroup" aria-label="Shown pictures">
+					<div class="image-grid" role="radiogroup" aria-label={m.app_ui_shown_pictures()}>
 						{#each imageSearchStore.results as result, i}
 							<div class="image-card" class:focused={i === imageSearchStore.focusedIndex}>
 								<label class="image-select">
@@ -431,7 +434,7 @@
 												}}
 											/>
 										{:else}
-											<div class="thumb-placeholder" aria-label="Thumbnail not loaded">
+											<div class="thumb-placeholder" aria-label={m.app_ui_thumbnail_not_loaded()}>
 												<Icon name={thumbStatus[result.thumbnail] === 'loading' ? 'refresh' : 'image'} size={22} />
 											</div>
 										{/if}
@@ -449,10 +452,10 @@
 								<button
 									class="open-btn"
 									onclick={() => openImage(result.url)}
-									aria-label={`${imageOpenLabel(result.url)}: ${result.title}`}
-									title={imageOpenLabel(result.url)}
+									aria-label={`${openImageLabel(result.url)}: ${result.title}`}
+									title={openImageLabel(result.url)}
 								>
-									<span>{imageOpenLabel(result.url)}</span>
+									<span>{openImageLabel(result.url)}</span>
 									<Icon name="external-link" size={13} />
 								</button>
 							</div>
@@ -464,7 +467,7 @@
 								class="provider-label"
 								title={`${imageSearchStore.tool.serverName} · ${imageSearchStore.tool.toolName}`}
 							>
-								via {imageSearchStore.tool.serverName}
+								{m.app_ui_via_provider({ name: imageSearchStore.tool.serverName })}
 							</span>
 						{/if}
 						{#if canLoadMore}
@@ -473,15 +476,15 @@
 								class="more-btn"
 								onclick={loadMore}
 								disabled={moreBusy || imageSearchStore.status === 'loading'}
-								aria-label="More pictures"
+								aria-label={m.app_ui_more_pictures()}
 							>
-								{moreBusy || imageSearchStore.status === 'loading' ? 'Loading…' : 'More pictures'}
+								{moreBusy || imageSearchStore.status === 'loading' ? m.app_ui_loading() : m.app_ui_more_pictures()}
 							</button>
 						{/if}
 					</div>
 				{/if}
 			</div>
-			<button type="button" class="resize-grip" tabindex="-1" aria-label="Resize picture panel" onpointerdown={startResize}></button>
+			<button type="button" class="resize-grip" tabindex="-1" aria-label={m.app_ui_resize_picture_panel()} onpointerdown={startResize}></button>
 		</div>
 	</div>
 {/if}

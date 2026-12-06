@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Icon } from '$lib/components/ui';
+	import { m } from '$lib/paraglide/messages';
 	import { photomodeStore } from '$lib/stores/photomode.svelte';
 
 	interface Props {
@@ -11,16 +12,16 @@
 </script>
 
 <div class="top-left-buttons">
-	<button class="btn btn-secondary btn-icon" onclick={() => photomodeStore.enter()} aria-label="Open photo mode">
+	<button class="btn btn-secondary btn-icon" onclick={() => photomodeStore.enter()} aria-label={m.app_ui_open_photo_mode()}>
 		<Icon name="camera" size={16} />
 	</button>
 	{#if onOpenMemoryGraph}
-		<button class="btn btn-secondary btn-icon" onclick={onOpenMemoryGraph} aria-label="Open memory graph">
+		<button class="btn btn-secondary btn-icon" onclick={onOpenMemoryGraph} aria-label={m.app_ui_open_memory_graph()}>
 			<Icon name="brain" size={16} />
 		</button>
 	{/if}
 	{#if onBoardClick}
-		<button class="btn btn-secondary btn-icon" onclick={(event) => { event.currentTarget.focus(); onBoardClick?.(); }} aria-label="Photoboard" title="Things you've shown her">
+		<button class="btn btn-secondary btn-icon" onclick={(event) => { event.currentTarget.focus(); onBoardClick?.(); }} aria-label={m.app_photo_title()} title={m.app_photo_heading()}>
 			<Icon name="image" size={16} />
 		</button>
 	{/if}

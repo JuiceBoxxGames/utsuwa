@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { goto } from '$app/navigation';
+	import { m } from '$lib/paraglide/messages';
 	import { Icon } from '$lib/components/ui';
 	import CameraSettingsPanel from '$lib/components/ui/CameraSettingsPanel.svelte';
 	import ArUnsupportedModal from '$lib/components/ui/ArUnsupportedModal.svelte';
@@ -51,7 +52,14 @@
 		colorMode === 'system' ? 'monitor' : colorMode === 'light' ? 'sun' : 'moon'
 	);
 	const themeLabel = $derived(
-		colorMode === 'system' ? 'Theme: System' : colorMode === 'light' ? 'Theme: Light' : 'Theme: Dark'
+		m.theme_label({
+			mode:
+				colorMode === 'system'
+					? m.theme_system()
+					: colorMode === 'light'
+						? m.theme_light()
+						: m.theme_dark()
+		})
 	);
 
 	onMount(() => {
@@ -69,7 +77,7 @@
 			if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
 			if (event.target instanceof Element && event.target.closest('[role="dialog"]:not(.camera-panel)')) return;
 			let target: string;
-			if (showCamera) { showCamera = false; target = '[aria-label="Camera settings"]'; }
+			if (showCamera) { showCamera = false; target = `[aria-label="${m.app_overlay_camera_settings()}"]`; }
 			else if (remindersOpen) { remindersOpen = false; target = '.reminder-trigger'; }
 			else if (clusterOpen) { clusterOpen = false; target = '.cluster-trigger'; }
 			else return;
@@ -94,9 +102,9 @@
 		const now = new Date();
 		const diffMs = date.getTime() - now.getTime();
 		const diffMin = Math.max(0, Math.ceil(diffMs / 60000));
-		if (diffMin < 60) return `in ${diffMin} min`;
+		if (diffMin < 60) return m.app_ui_reminder_in_minutes({ count: diffMin });
 		const diffH = Math.ceil(diffMin / 60);
-		return `in ${diffH} h`;
+		return m.app_ui_reminder_in_hours({ count: diffH });
 	}
 
 	function deleteReminder(id?: number) {
@@ -132,8 +140,8 @@
 				class="btn btn-secondary btn-icon reminder-trigger"
 				aria-expanded={remindersOpen}
 				onclick={() => (remindersOpen = !remindersOpen)}
-				aria-label={upcomingReminders.length > 0 ? `Open reminders, ${upcomingReminders.length} open` : 'Open reminders'}
-				title="Open reminders"
+				aria-label={upcomingReminders.length > 0 ? m.app_ui_open_reminders_count({ count: upcomingReminders.length }) : m.app_ui_open_reminders()}
+				title={m.app_ui_open_reminders()}
 			>
 				<Icon name="bell" size={16} />
 				{#if upcomingReminders.length > 0}
@@ -142,9 +150,9 @@
 			</button>
 			{#if remindersOpen}
 				<div class="reminder-dropdown">
-					<div class="reminder-header">Open tasks</div>
+					<div class="reminder-header">{m.app_ui_open_tasks()}</div>
 					{#if upcomingReminders.length === 0}
-						<div class="reminder-empty">No open tasks or timers</div>
+						<div class="reminder-empty">{m.app_ui_no_open_tasks()}</div>
 					{:else}
 						<ul class="reminder-list">
 							{#each upcomingReminders as reminder (reminder.id)}
@@ -156,8 +164,8 @@
 									<button
 										class="reminder-delete"
 										onclick={() => deleteReminder(reminder.id)}
-										aria-label="Delete reminder"
-										title="Delete reminder"
+										aria-label={m.app_ui_delete_reminder()}
+										title={m.app_ui_delete_reminder()}
 									>
 										<Icon name="trash" size={14} />
 									</button>
@@ -167,7 +175,7 @@
 					{/if}
 
 					{#if recentFired.length > 0}
-						<div class="reminder-header reminder-header--fired">Fired or missed</div>
+						<div class="reminder-header reminder-header--fired">{m.app_ui_fired_or_missed()}</div>
 						<ul class="reminder-list">
 							{#each recentFired as reminder (reminder.id)}
 								<li class="reminder-item reminder-item--fired">
@@ -178,8 +186,8 @@
 									<button
 										class="reminder-delete"
 										onclick={() => dismissRecentFired(reminder.id)}
-										aria-label="Dismiss reminder"
-										title="Dismiss reminder"
+										aria-label={m.app_ui_dismiss_reminder()}
+										title={m.app_ui_dismiss_reminder()}
 									>
 										<Icon name="check" size={14} />
 									</button>
@@ -191,19 +199,19 @@
 			{/if}
 		</div>
 		{#if showOverlayBtn}
-			<button class="btn btn-primary btn-icon" onclick={launchOverlay} aria-label="Launch overlay" title="Launch Overlay Mode">
+			<button class="btn btn-primary btn-icon" onclick={launchOverlay} aria-label={m.app_ui_launch_overlay()} title={m.app_ui_launch_overlay_mode()}>
 				<Icon name="monitor" size={16} />
 			</button>
 		{/if}
-		<button class="btn btn-secondary btn-icon" onclick={(event) => { event.currentTarget.focus(); onInfoClick(); }} aria-label="App info">
+		<button class="btn btn-secondary btn-icon" onclick={(event) => { event.currentTarget.focus(); onInfoClick(); }} aria-label={m.app_ui_app_info()}>
 			<Icon name="info" size={16} />
 		</button>
 		<button
 			class="btn btn-secondary btn-icon cluster-trigger"
 			onclick={toggleCluster}
-			aria-label="Controls"
+			aria-label={m.app_ui_controls()}
 			aria-expanded={clusterOpen}
-			title="Controls"
+			title={m.app_ui_controls()}
 		>
 			<Icon name={clusterOpen ? 'x' : 'sliders'} size={16} />
 		</button>
@@ -215,8 +223,8 @@
 				class="btn btn-secondary btn-icon cluster-item"
 				style="--i: 0"
 				onclick={() => goto(localPath('app', '/settings'))}
-				aria-label="Settings"
-				title="Settings"
+				aria-label={m.app_ui_settings()}
+				title={m.app_ui_settings()}
 			>
 				<Icon name="settings" size={16} />
 			</button>
@@ -225,8 +233,8 @@
 				aria-expanded={showCamera}
 				style="--i: 1"
 				onclick={() => (showCamera = !showCamera)}
-				aria-label="Camera settings"
-				title="Camera"
+				aria-label={m.app_overlay_camera_settings()}
+				title={m.app_overlay_camera()}
 			>
 				<Icon name="video" size={16} />
 			</button>
@@ -244,8 +252,8 @@
 				aria-pressed={arStore.active}
 				style="--i: 3"
 				onclick={handleArClick}
-				aria-label={arStore.active ? 'Exit AR' : 'Enter AR'}
-				title={arStore.active ? 'Exit AR' : 'View in AR'}
+				aria-label={arStore.active ? m.app_ui_exit_ar() : m.app_ui_enter_ar()}
+				title={arStore.active ? m.app_ui_exit_ar() : m.app_ui_view_in_ar()}
 			>
 				<Icon name="cube" size={16} />
 			</button>

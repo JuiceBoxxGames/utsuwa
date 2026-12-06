@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Icon from './Icon.svelte';
+	import { m } from '$lib/paraglide/messages';
 	import { pop } from '$lib/utils/motion';
 
 	interface Props {
@@ -41,7 +42,7 @@
 	>
 		<Icon name={variant === 'error' ? 'alert' : 'info'} size={16} />
 		<span class="toast-text">{message}</span>
-		<button type="button" class="btn btn-ghost btn-icon toast-dismiss" aria-label="Dismiss" onclick={onDismiss}>
+		<button type="button" class="btn btn-ghost btn-icon toast-dismiss" aria-label={m.app_ui_dismiss()} onclick={onDismiss}>
 			<Icon name="x" size={14} />
 		</button>
 	</div>

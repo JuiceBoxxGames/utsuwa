@@ -77,7 +77,7 @@
 	class="chat-window docked"
 	inert={!open}
 	aria-hidden={!open}
-	aria-label="Chat window"
+	aria-label={m.app_ui_chat_window()}
 	role="region"
 	class:open
 	class:pin-left={displayStore.sidebarPosition === 'left'}

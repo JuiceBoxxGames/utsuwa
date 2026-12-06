@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Icon } from '$lib/components/ui';
 	import { overlayStore } from '$lib/stores/overlay.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	const isExpanded = $derived(overlayStore.chatExpanded);
 
@@ -13,8 +14,8 @@
 	class="floating-chat-icon"
 	class:expanded={isExpanded}
 	onclick={handleClick}
-	aria-label={isExpanded ? 'Collapse chat' : 'Open chat'}
-	title={isExpanded ? 'Collapse chat' : 'Open chat'}
+	aria-label={isExpanded ? m.app_overlay_collapse_chat() : m.app_overlay_open_chat()}
+	title={isExpanded ? m.app_overlay_collapse_chat() : m.app_overlay_open_chat()}
 >
 	<span class="icon-inner">
 		{#if isExpanded}
