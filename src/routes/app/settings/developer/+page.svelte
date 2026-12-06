@@ -13,6 +13,17 @@
 	import { goto } from '$app/navigation';
 	import { localPath } from '$lib/config/links';
 	import { quickTestFace, type QuickTest } from '$lib/engine/expression-compose';
+	import { m } from '$lib/paraglide/messages';
+
+	// Localized section headings for expression categories
+	function devCategoryLabel(category: string): string {
+		switch (category) {
+			case 'eyes': return m.app_set_dev_cat_eyes();
+			case 'brows': return m.app_set_dev_cat_brows();
+			case 'mouth': return m.app_set_dev_cat_mouth();
+			default: return m.app_set_dev_cat_other();
+		}
+	}
 
 	// Material debug modes from @pixiv/three-vrm-materials-mtoon
 	const materialDebugModes = [
@@ -149,11 +160,11 @@
 	}
 
 	const quickTests: { test: QuickTest; label: string; ms: number }[] = [
-		{ test: 'blink', label: 'Test Blink', ms: 150 },
-		{ test: 'smile', label: 'Test Smile', ms: 1000 },
-		{ test: 'surprised', label: 'Test Surprised', ms: 1000 },
-		{ test: 'sad', label: 'Test Sad', ms: 1000 },
-		{ test: 'mouthOpen', label: 'Test Mouth Open', ms: 500 }
+		{ test: 'blink', label: m.app_set_dev_test_blink(), ms: 150 },
+		{ test: 'smile', label: m.app_set_dev_test_smile(), ms: 1000 },
+		{ test: 'surprised', label: m.app_set_dev_test_surprised(), ms: 1000 },
+		{ test: 'sad', label: m.app_set_dev_test_sad(), ms: 1000 },
+		{ test: 'mouthOpen', label: m.app_set_dev_test_mouth_open(), ms: 500 }
 	];
 
 	// ── Temporary VRM Upload ──
@@ -230,8 +241,8 @@
 <div class="developer-settings">
 	<div class="page-header">
 		<div>
-			<h2>Developer Tools</h2>
-			<p >Test and debug VRM facial expressions and animations.</p>
+			<h2>{m.app_set_dev_title()}</h2>
+			<p >{m.app_set_dev_desc()}</p>
 		</div>
 	</div>
 
@@ -242,9 +253,9 @@
 				<VrmScene centered />
 			</div>
 			<div class="viewport-controls">
-				<button class="btn btn-sm btn-secondary" onclick={resetAll} title="Reset expressions">
+				<button class="btn btn-sm btn-secondary" onclick={resetAll} title={m.app_set_dev_reset_expressions()}>
 					<Icon name="refresh-cw" size={16} />
-					Reset
+					{m.app_set_reset()}
 				</button>
 			</div>
 		</div>
@@ -253,28 +264,26 @@
 		<div class="controls-panel">
 			<!-- Temporary VRM Model Upload -->
 			<section class="section">
-				<h3>Temporary VRM Model</h3>
+				<h3>{m.app_set_dev_temp_model()}</h3>
 				<p class="hint">
-					Upload a .vrm file to preview it in the viewport. The model is loaded in memory only
-					and is <strong>not saved</strong>. When you leave this page or click "Restore Original",
-					the previously active avatar returns automatically.
+					{m.app_set_dev_temp_hint_1()} <strong>{m.app_set_dev_temp_hint_strong()}</strong>{m.app_set_dev_temp_hint_2()}
 				</p>
 				{#if vrmGalleryStore.tempModelActive}
 					<div class="temp-model-info">
-						<span class="temp-model-name">{tempModelName || 'Temporary model'}</span>
+						<span class="temp-model-name">{tempModelName || m.app_set_dev_temporary_model()}</span>
 						<button
 							class="btn btn-sm btn-secondary"
 							onclick={restoreOriginalModel}
 							disabled={vrmGalleryStore.tempModelLoading}
 						>
 							<Icon name="rotate-ccw" size={14} />
-							Restore Original
+							{m.app_set_dev_restore_original()}
 						</button>
 					</div>
 				{:else}
 					<label class="btn btn-sm btn-primary" class:disabled={vrmGalleryStore.tempModelLoading}>
 						<Icon name="upload" size={14} />
-						{vrmGalleryStore.tempModelLoading ? 'Loading…' : 'Upload VRM'}
+						{vrmGalleryStore.tempModelLoading ? m.app_set_dev_loading() : m.app_set_dev_upload_vrm()}
 						<input
 							type="file"
 							accept=".vrm,.VRM"
@@ -288,38 +297,38 @@
 
 			<!-- Animation Selection -->
 		<section class="section">
-			<h3>Animation</h3>
-			<p class="hint">Select an animation to play on the model.</p>
+			<h3>{m.app_set_dev_animation()}</h3>
+			<p class="hint">{m.app_set_dev_animation_hint()}</p>
 			<div class="animation-select">
-				<Select label="Animation" value={vrmStore.currentAnimation || 'none'} onchange={(value) => vrmStore.setCurrentAnimation(value === 'none' ? null : value)} options={[{ value: 'none', label: 'None (idle)' }, ...vrmStore.availableAnimations.map(anim => ({ value: anim.url, label: anim.name }))]} />
+				<Select label={m.app_set_dev_animation()} value={vrmStore.currentAnimation || 'none'} onchange={(value) => vrmStore.setCurrentAnimation(value === 'none' ? null : value)} options={[{ value: 'none', label: m.app_set_dev_none_idle() }, ...vrmStore.availableAnimations.map(anim => ({ value: anim.url, label: anim.name }))]} />
 			</div>
 		</section>
 
 		<!-- Material Debug -->
 		<section class="section">
-			<h3>Material Debug</h3>
-			<p class="hint">Visualize different material properties (MToon).</p>
+			<h3>{m.app_set_dev_material_debug()}</h3>
+			<p class="hint">{m.app_set_dev_material_hint()}</p>
 			<div class="animation-select">
-				<Select label="Material debug" value={currentDebugMode} onchange={setMaterialDebugMode} options={materialDebugModes.map(mode => ({ value: mode.id, label: mode.name }))} />
+				<Select label={m.app_set_dev_material_debug()} value={currentDebugMode} onchange={setMaterialDebugMode} options={materialDebugModes.map(mode => ({ value: mode.id, label: mode.name }))} />
 			</div>
 		</section>
 
 		<!-- Quick Actions -->
 		<section class="section">
-			<h3>Quick Tests</h3>
+			<h3>{m.app_set_dev_quick_tests()}</h3>
 			<div class="quick-actions">
 				{#each quickTests as { test, label, ms }}
 					<button class="btn btn-sm btn-secondary" onclick={() => runQuickTest(test, ms)}
 						disabled={!Object.keys(quickTestFace(test, availableExpressions)).length}>{label}</button>
 				{/each}
-				<button class="btn btn-sm btn-danger" onclick={resetAll}>Reset All</button>
+				<button class="btn btn-sm btn-danger" onclick={resetAll}>{m.app_set_dev_reset_all()}</button>
 			</div>
 		</section>
 
 		<!-- Events Debug -->
 		<section class="section">
-			<h3>Event System</h3>
-			<p class="hint">Trigger test events to preview the event modal styling.</p>
+			<h3>{m.app_set_dev_event_system()}</h3>
+			<p class="hint">{m.app_set_dev_event_hint()}</p>
 			<div class="event-buttons">
 				{#each testEvents as event}
 					<button class="btn btn-sm btn-secondary" onclick={() => triggerEvent(event)}>
@@ -332,22 +341,22 @@
 
 		<!-- Storage -->
 		<section class="section">
-			<h3>Storage</h3>
-			<p class="hint">Clear cached data from browser storage.</p>
+			<h3>{m.app_set_dev_storage()}</h3>
+			<p class="hint">{m.app_set_dev_storage_hint()}</p>
 			<div class="quick-actions">
 				<button class="btn btn-sm btn-danger" onclick={clearVrmStorage} disabled={clearingStorage}>
-					{clearingStorage ? 'Clearing...' : 'Clear VRM Storage'}
+					{clearingStorage ? m.app_set_dev_clearing() : m.app_set_dev_clear_vrm()}
 				</button>
 				<button class="btn btn-sm btn-danger" onclick={clearCharacterData}>
-					Reset Character Data
+					{m.app_set_dev_reset_character()}
 				</button>
 			</div>
 		</section>
 
 		<!-- Available Expressions Info -->
 		<section class="section">
-			<h3>Available Expressions ({availableExpressions.length})</h3>
-			<p class="hint">This model supports the following expressions:</p>
+			<h3>{m.app_set_dev_available_expressions({ count: availableExpressions.length })}</h3>
+			<p class="hint">{m.app_set_dev_supports_expressions()}</p>
 			<div class="expression-tags">
 				{#each availableExpressions as expr}
 					<span class="tag">{expr}</span>
@@ -360,7 +369,7 @@
 			{@const available = getAvailableInCategory(expressions)}
 			{#if available.length > 0}
 				<section class="section">
-					<h3>{category.charAt(0).toUpperCase() + category.slice(1)}</h3>
+					<h3>{devCategoryLabel(category)}</h3>
 					<div class="sliders">
 						{#each available as expr}
 							<div class="slider-row">

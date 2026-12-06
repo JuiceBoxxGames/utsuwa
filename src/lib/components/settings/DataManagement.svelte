@@ -189,13 +189,22 @@
 		<!-- Import -->
 		<SettingsSection title={m.app_data_import_title()} description={m.app_data_import_description()}>
 
-			<input
-				type="file"
-				accept=".json"
-				onchange={handleFileSelect}
-				bind:this={fileInput}
-				class="settings-field settings-file" aria-label="Import save file"
-			/>
+			<div class="file-picker">
+				<input
+					id="save-file-input"
+					type="file"
+					accept=".json"
+					onchange={handleFileSelect}
+					bind:this={fileInput}
+					class="file-picker-input"
+					aria-label={m.app_data_import_file_aria()}
+				/>
+				<label class="file-picker-button" for="save-file-input">
+					<Icon name="upload" size={16} />
+					{m.app_data_choose_file()}
+				</label>
+				<span class="file-picker-name">{importFile ? importFile.name : m.app_data_no_file_chosen()}</span>
+			</div>
 
 			{#if importError}
 				<div class="error-message" transition:pop={{ duration: 200, y: 6 }}>
@@ -308,6 +317,25 @@
 	.data-management { display: flex; flex-direction: column; gap: 28px; }
 
 	.actions { display: flex; flex-direction: column; gap: 24px; }
+
+	.file-picker { display: flex; align-items: center; gap: 0.75rem; margin-bottom: 1rem; flex-wrap: wrap; }
+	.file-picker-input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
+	.file-picker-button {
+		display: inline-flex;
+		align-items: center;
+		gap: 0.5rem;
+		padding: 0.5rem 0.9rem;
+		border-radius: var(--control-radius, var(--radius-md));
+		background: var(--control-bg);
+		color: var(--text-primary);
+		font-size: 0.875rem;
+		font-weight: 500;
+		cursor: pointer;
+		border: 1px solid var(--border-light);
+		transition: background 0.15s ease;
+	}
+	.file-picker-button:hover { background: color-mix(in srgb, var(--control-bg), var(--text-primary) 6%); }
+	.file-picker-name { font-size: 0.875rem; color: var(--text-tertiary); overflow-wrap: anywhere; }
 
 	.error-message {
 		display: flex;

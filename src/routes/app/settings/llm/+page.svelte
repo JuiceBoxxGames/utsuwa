@@ -4,6 +4,7 @@
 	import { createLlmSettingsState, type LlmSettingsState } from '$lib/stores/ai-services-settings.svelte';
 	import { createFetchSignature } from '$lib/stores/ai-services-settings-logic';
 	import LlmSettings from '$lib/components/settings/LlmSettings.svelte';
+	import { m } from '$lib/paraglide/messages';
 	import '../settings-page.css';
 
 	const state = createLlmSettingsState();
@@ -34,8 +35,8 @@
 
 <div class="page">
 	<header class="page-header">
-		<h2>LLM Model</h2>
-		<p>Configure the chat model and provider settings.</p>
+		<h2>{m.app_set_nav_llm()}</h2>
+		<p>{m.app_set_llm_desc()}</p>
 	</header>
 
 	<LlmSettings {state} />

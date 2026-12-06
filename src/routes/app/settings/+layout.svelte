@@ -8,6 +8,7 @@
 	import { mcpStore } from '$lib/stores/mcp.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
 	import { getLocale, locales, setLocale } from '$lib/paraglide/runtime';
+	import { m } from '$lib/paraglide/messages';
 
 	let { children } = $props();
 	let query = $state('');
@@ -23,19 +24,19 @@
 	}
 	let searchInput: HTMLInputElement;
 	const navItems = $derived([
-		{ href: localPath('app', '/settings/persona'), label: 'Character', icon: 'persona', keywords: 'avatar personality name companion mode system prompt instructions' },
-		{ href: localPath('app', '/settings/display'), label: 'Display', icon: 'monitor', keywords: 'appearance theme light dark chat typing screen awake layout' },
-		{ href: localPath('app', '/settings/animations'), label: 'Animations', icon: 'play', keywords: 'vrma emote gesture upload motion library idle thinking' },
-		{ href: localPath('app', '/settings/llm'), label: 'LLM Model', icon: 'brain', keywords: 'ai provider api model language context vision image photo' },
-		{ href: localPath('app', '/settings/tts'), label: 'TTS', icon: 'volume', keywords: 'speech voice audio omnivoice elevenlabs fish audio' },
-		{ href: localPath('app', '/settings/stt'), label: 'STT', icon: 'mic', keywords: 'microphone transcription speech recognition timeout whisper' },
-		...(mcpStore.capability === 'none' ? [] : [{ href: localPath('app', '/settings/mcp'), label: 'MCP', icon: 'modules', keywords: 'servers tools integrations' }]),
-		{ href: localPath('app', '/settings/memory'), label: 'Memory', icon: 'brain', keywords: 'facts relationship memories graph' },
-		{ href: localPath('app', '/settings/data'), label: 'Data', icon: 'database', keywords: 'export import backup save' },
-		{ href: localPath('app', '/settings/developer'), label: 'Developer', icon: 'code', keywords: 'debug logs reset diagnostics' }
+		{ href: localPath('app', '/settings/persona'), label: m.app_set_nav_character(), icon: 'persona', keywords: 'avatar personality name companion mode system prompt instructions' },
+		{ href: localPath('app', '/settings/display'), label: m.app_set_nav_display(), icon: 'monitor', keywords: 'appearance theme light dark chat typing screen awake layout' },
+		{ href: localPath('app', '/settings/animations'), label: m.app_set_nav_animations(), icon: 'play', keywords: 'vrma emote gesture upload motion library idle thinking' },
+		{ href: localPath('app', '/settings/llm'), label: m.app_set_nav_llm(), icon: 'brain', keywords: 'ai provider api model language context vision image photo' },
+		{ href: localPath('app', '/settings/tts'), label: m.app_set_nav_tts(), icon: 'volume', keywords: 'speech voice audio omnivoice elevenlabs fish audio' },
+		{ href: localPath('app', '/settings/stt'), label: m.app_set_nav_stt(), icon: 'mic', keywords: 'microphone transcription speech recognition timeout whisper' },
+		...(mcpStore.capability === 'none' ? [] : [{ href: localPath('app', '/settings/mcp'), label: m.app_set_nav_mcp(), icon: 'modules', keywords: 'servers tools integrations' }]),
+		{ href: localPath('app', '/settings/memory'), label: m.app_set_nav_memory(), icon: 'brain', keywords: 'facts relationship memories graph' },
+		{ href: localPath('app', '/settings/data'), label: m.app_set_nav_data(), icon: 'database', keywords: 'export import backup save' },
+		{ href: localPath('app', '/settings/developer'), label: m.app_set_nav_developer(), icon: 'code', keywords: 'debug logs reset diagnostics' }
 	]);
 	const filteredItems = $derived(navItems.filter(item => `${item.label} ${item.keywords}`.toLowerCase().includes(query.trim().toLowerCase())));
-	const currentPage = $derived(navItems.find(item => item.href === $page.url.pathname)?.label ?? 'Settings');
+	const currentPage = $derived(navItems.find(item => item.href === $page.url.pathname)?.label ?? m.app_set_settings());
 
 	onMount(() => {
 		if (mcpStore.capability === 'unknown') void mcpStore.detectCapability();
@@ -53,17 +54,17 @@
 
 <div class="settings-layout">
 	<aside class="sidebar">
-		<a class="sidebar-brand" href={localPath('app')} aria-label="Utsuwa home">
+		<a class="sidebar-brand" href={localPath('app')} aria-label={m.app_set_home()}>
 			<Icon name="chevron-left" size={16} />
 			<span>Utsuwa</span>
 		</a>
 		<div class="settings-search">
 			<Icon name="search" size={16} />
-			<input bind:this={searchInput} bind:value={query} placeholder="Search settings" aria-label="Search settings"
+			<input bind:this={searchInput} bind:value={query} placeholder={m.app_set_search_settings()} aria-label={m.app_set_search_settings()}
 				onkeydown={(event) => { if (event.key === 'Escape') { event.preventDefault(); query = ''; searchInput.blur(); } }} />
 			<kbd>/</kbd>
 		</div>
-		<nav class="nav" aria-label="Settings">
+		<nav class="nav" aria-label={m.app_set_settings()}>
 			{#each filteredItems as item}
 				<a href={item.href} aria-label={item.label} title={item.label}
 					aria-current={$page.url.pathname === item.href ? 'page' : undefined}
@@ -71,19 +72,19 @@
 					<Icon name={item.icon} size={16} /><span class="nav-label">{item.label}</span>
 				</a>
 			{:else}
-				<p class="search-empty" role="status">No matching settings</p>
+				<p class="search-empty" role="status">{m.app_set_no_matching()}</p>
 			{/each}
 		</nav>
 		<div class="sidebar-footer">
 			<div class="locale-picker">
-				<Select value={locale} options={localeOptions} onchange={changeLocale} label="Language" />
+				<Select value={locale} options={localeOptions} onchange={changeLocale} label={m.app_set_language()} />
 			</div>
-			<a href={localPath('app')} class="back-button" aria-label="Back"><Icon name="chevron-left" size={16} /><span>Back to companion</span><kbd>esc</kbd></a>
+			<a href={localPath('app')} class="back-button" aria-label={m.app_set_back()}><Icon name="chevron-left" size={16} /><span>{m.app_set_back_to_companion()}</span><kbd>esc</kbd></a>
 		</div>
 	</aside>
 	<main class="content">
-		<header class="settings-topbar" aria-label="Settings breadcrumb">
-			<span>Settings</span><span class="separator">/</span><span class="current-page">{currentPage}</span>
+		<header class="settings-topbar" aria-label={m.app_set_settings()}>
+			<span>{m.app_set_settings()}</span><span class="separator">/</span><span class="current-page">{currentPage}</span>
 		</header>
 		<div class="settings-content">{@render children()}</div>
 	</main>

@@ -8,6 +8,7 @@
 	import { DOCS_URL } from '$lib/config/site';
 	import { isTauri } from '$lib/services/platform';
 	import type { LlmSettingsState } from '$lib/stores/ai-services-settings.svelte';
+	import { m } from '$lib/paraglide/messages';
 	import SettingsSection from './SettingsSection.svelte';
 
 	let { state }: { state: LlmSettingsState } = $props();
@@ -15,8 +16,8 @@
 	// The same fields serve the chat model and the separate vision model
 	const vision = $derived(state.moduleId === 'vision');
 	const idp = $derived(vision ? 'vision' : 'llm');
-	const title = $derived(vision ? 'Vision' : 'Chat (LLM)');
-	const switchLabel = $derived(vision ? 'Separate vision model' : 'Chat (LLM)');
+	const title = $derived(vision ? m.app_set_vision() : m.app_set_chat_llm());
+	const switchLabel = $derived(vision ? m.app_set_separate_vision() : m.app_set_chat_llm());
 
 	const LOCAL_LLM_DOCS_URL = `${DOCS_URL}/guides/local-llm-setup#allowing-utsuwa-to-reach-ollama`;
 
@@ -32,54 +33,54 @@
 	}
 
 	function visionNote(capable: boolean, source: VisionSource, providerName = 'the provider') {
-		if (source === 'you') return 'Set by you.';
-		if (source === 'provider') return `Reported by ${providerName}.`;
+		if (source === 'you') return m.app_set_vision_note_you();
+		if (source === 'provider') return m.app_set_vision_note_provider({ provider: providerName });
 		return capable
-			? 'Guessed from the model name. Turn this off if photos fail.'
-			: 'Guessed from the model name. Turn this on if the model takes images.';
+			? m.app_set_vision_note_guessed_off()
+			: m.app_set_vision_note_guessed_on();
 	}
 </script>
 
 {#snippet troubleHelp()}
 	<p class="hint">
-		Having trouble? Click <a
+		{m.app_onb_trouble_prefix} <a
 			href={LOCAL_LLM_DOCS_URL}
 			target="_blank"
 			rel="noopener"
-			onclick={openLocalLlmDocs}>here</a
+			onclick={openLocalLlmDocs}>{m.app_onb_trouble_link()}</a
 		>
 	</p>
 {/snippet}
 
 <SettingsSection
 	{title}
-	description={vision ? 'Let a different model look at photos for your chat model.' : undefined}
+	description={vision ? m.app_set_vision_desc() : undefined}
 >
 	{#snippet actions()}<Switch checked={state.isLLMEnabled} onchange={state.toggleLLM} label={switchLabel} />{/snippet}
 	<div class="ai-fields">
 		{#if state.isLLMEnabled}
-			<div class="ai-field">
-				<span class="settings-label">Provider</span>
-				<ProviderDropdown
-					type="llm"
-					value={state.activeProvider}
-					onSelect={state.handleLLMProviderChange}
-					placeholder={vision ? 'Select vision provider...' : 'Select LLM provider...'}
-				/>
-			</div>
+				<div class="ai-field">
+					<span class="settings-label">{m.app_set_provider()}</span>
+					<ProviderDropdown
+						type="llm"
+						value={state.activeProvider}
+						onSelect={state.handleLLMProviderChange}
+						placeholder={vision ? m.app_set_select_vision_provider() : m.app_onb_select_llm()}
+					/>
+				</div>
 
-			{#if state.activeProvider}
-				{@const provider = getLLMProvider(state.activeProvider)}
+				{#if state.activeProvider}
+					{@const provider = getLLMProvider(state.activeProvider)}
 
-				{#if provider?.requiresApiKey || provider?.custom}
-					<div class="ai-field">
-						<label class="settings-label" for="{idp}-api-key">{provider?.custom ? 'API key (optional)' : 'API key'}</label>
-						<input
-							id="{idp}-api-key"
-							type="password"
-							class="settings-field"
-							class:error={state.llmFetchError}
-							placeholder={provider?.custom ? 'API Key (optional)' : 'API Key'} aria-label={provider?.custom ? 'API Key (optional)' : 'API Key'}
+					{#if provider?.requiresApiKey || provider?.custom}
+						<div class="ai-field">
+							<label class="settings-label" for="{idp}-api-key">{provider?.custom ? m.app_set_api_key_optional() : m.app_set_api_key()}</label>
+							<input
+								id="{idp}-api-key"
+								type="password"
+								class="settings-field"
+								class:error={state.llmFetchError}
+								placeholder={provider?.custom ? m.app_set_api_key_optional_field() : m.app_set_api_key_field()} aria-label={provider?.custom ? m.app_set_api_key_optional_field() : m.app_set_api_key_field()}
 							value={settingsStore.getProviderConfig(provider.id).apiKey ?? ''}
 							oninput={(e) => state.handleApiKeyChange(provider.id, e.currentTarget.value)}
 							onblur={provider?.custom ? undefined : state.handleLLMApiKeyBlur}
@@ -89,14 +90,14 @@
 
 				{#if provider?.isLocal || provider?.custom}
 					<div class="ai-field">
-						<label class="settings-label" for="{idp}-base-url">Base URL</label>
-						<input
-							id="{idp}-base-url"
-							type="text"
-							class="settings-field"
-							placeholder={provider.custom
-								? 'https://api.openai.com/v1/ or your endpoint'
-								: provider.defaultBaseUrl || 'http://localhost:11434/v1/'}
+							<label class="settings-label" for="{idp}-base-url">{m.app_set_base_url()}</label>
+							<input
+								id="{idp}-base-url"
+								type="text"
+								class="settings-field"
+								placeholder={provider.custom
+									? m.app_onb_base_url_placeholder()
+									: provider.defaultBaseUrl || 'http://localhost:11434/v1/'}
 							value={settingsStore.getProviderConfig(provider.id).baseUrl ?? ''}
 							oninput={(e) => state.handleLLMBaseUrlChange(provider.id, e.currentTarget.value)}
 							onblur={provider.custom ? undefined : () => state.debouncedFetchLLMModels()}
@@ -116,142 +117,142 @@
 
 				{#if provider?.custom}
 					{@const customConfig = settingsStore.getProviderConfig(provider.id)}
-					<div class="ai-field">
-						<label class="settings-label" for="{idp}-custom-model">Model</label>
-						<input
-							id="{idp}-custom-model"
-							type="text"
-							class="settings-field"
-							placeholder="Model (e.g. gpt-4o-mini, meta-llama/llama-3-70b)" aria-label="Model (e.g. gpt-4o-mini, meta-llama/llama-3-70b)"
-							value={state.activeModel ?? ''}
-							oninput={(e) => state.handleLLMModelChange(e.currentTarget.value.trim())}
-						/>
-						{#if customConfig.baseUrl}
-							<ModelDropdown
-								models={state.llmModels}
-								value={state.activeModel}
-								onSelect={state.handleLLMModelChange}
-								placeholder="Pick a fetched model..."
-								isLoading={state.llmIsLoading}
-								onRefresh={state.refreshLLMModels}
-								disabled={false}
+						<div class="ai-field">
+							<label class="settings-label" for="{idp}-custom-model">{m.app_set_model()}</label>
+							<input
+								id="{idp}-custom-model"
+								type="text"
+								class="settings-field"
+								placeholder={m.app_onb_model_placeholder()} aria-label={m.app_onb_model_placeholder()}
+								value={state.activeModel ?? ''}
+								oninput={(e) => state.handleLLMModelChange(e.currentTarget.value.trim())}
 							/>
-						{:else}
-							<p class="hint">Enter a base URL to fetch available models.</p>
-						{/if}
-					</div>
-
-					{#if !vision}
-					<details class="llm-advanced-params">
-						<summary>Advanced Parameters</summary>
-						<div class="llm-param-grid">
-							<div class="llm-param-row">
-								<label class="llm-param-label" for="llm-temperature">
-									Temperature
-									<span class="llm-param-value">{state.consciousnessSettings.temperature.toFixed(2)}</span>
-								</label>
-								<input
-									id="llm-temperature"
-									type="range" use:rangeProgress={state.consciousnessSettings.temperature}
-									class="settings-range"
-									min="0"
-									max="2"
-									step="0.05"
-									value={state.consciousnessSettings.temperature}
-									oninput={(e) => state.handleLLMNumberSetting('temperature', Number(e.currentTarget.value))}
+							{#if customConfig.baseUrl}
+								<ModelDropdown
+									models={state.llmModels}
+									value={state.activeModel}
+									onSelect={state.handleLLMModelChange}
+									placeholder={m.app_onb_pick_model()}
+									isLoading={state.llmIsLoading}
+									onRefresh={state.refreshLLMModels}
+									disabled={false}
 								/>
-								<p class="hint">Controls randomness: 0 = focused, 2 = highly creative.</p>
-							</div>
-
-							<div class="llm-param-row">
-								<label class="llm-param-label" for="llm-top-p">
-									Top P
-									<span class="llm-param-value">{state.consciousnessSettings.topP.toFixed(2)}</span>
-								</label>
-								<input
-									id="llm-top-p"
-									type="range" use:rangeProgress={state.consciousnessSettings.topP}
-									class="settings-range"
-									min="0"
-									max="1"
-									step="0.05"
-									value={state.consciousnessSettings.topP}
-									oninput={(e) => state.handleLLMNumberSetting('topP', Number(e.currentTarget.value))}
-								/>
-								<p class="hint">Nucleus sampling: 1 = disabled.</p>
-							</div>
-
-							<div class="llm-param-row">
-								<label class="llm-param-label" for="llm-max-tokens">
-									Max Tokens
-									<span class="llm-param-value">{state.consciousnessSettings.maxTokens ?? 'Default'}</span>
-								</label>
-								<input
-									id="llm-max-tokens"
-									type="number"
-									class="settings-field"
-									min="1"
-									step="1"
-									placeholder="Unlimited" aria-label="Unlimited"
-									value={state.consciousnessSettings.maxTokens ?? ''}
-									oninput={(e) => {
-										const val = e.currentTarget.value;
-										state.handleLLMNumberSetting('maxTokens', val ? parseInt(val, 10) : undefined);
-									}}
-								/>
-								<p class="hint">Hard limit for the number of tokens in the response. Leave empty to use the provider default.</p>
-							</div>
-
-							<div class="llm-param-row">
-								<label class="llm-param-label" for="llm-presence-penalty">
-									Presence Penalty
-									<span class="llm-param-value">{state.consciousnessSettings.presencePenalty.toFixed(1)}</span>
-								</label>
-								<input
-									id="llm-presence-penalty"
-									type="range" use:rangeProgress={state.consciousnessSettings.presencePenalty}
-									class="settings-range"
-									min="-2"
-									max="2"
-									step="0.1"
-									value={state.consciousnessSettings.presencePenalty}
-									oninput={(e) => state.handleLLMNumberSetting('presencePenalty', Number(e.currentTarget.value))}
-								/>
-								<p class="hint">Reduces repetition of tokens already used.</p>
-							</div>
-
-							<div class="llm-param-row">
-								<label class="llm-param-label" for="llm-frequency-penalty">
-									Frequency Penalty
-									<span class="llm-param-value">{state.consciousnessSettings.frequencyPenalty.toFixed(1)}</span>
-								</label>
-								<input
-									id="llm-frequency-penalty"
-									type="range" use:rangeProgress={state.consciousnessSettings.frequencyPenalty}
-									class="settings-range"
-									min="-2"
-									max="2"
-									step="0.1"
-									value={state.consciousnessSettings.frequencyPenalty}
-									oninput={(e) => state.handleLLMNumberSetting('frequencyPenalty', Number(e.currentTarget.value))}
-								/>
-								<p class="hint">Stronger penalty for frequently repeated tokens.</p>
-							</div>
+							{:else}
+								<p class="hint">{m.app_onb_enter_base_url()}</p>
+							{/if}
 						</div>
-					</details>
-					{/if}
+
+						{#if !vision}
+						<details class="llm-advanced-params">
+							<summary>{m.app_set_advanced_parameters()}</summary>
+							<div class="llm-param-grid">
+								<div class="llm-param-row">
+									<label class="llm-param-label" for="llm-temperature">
+										{m.app_set_temperature()}
+										<span class="llm-param-value">{state.consciousnessSettings.temperature.toFixed(2)}</span>
+									</label>
+									<input
+										id="llm-temperature"
+										type="range" use:rangeProgress={state.consciousnessSettings.temperature}
+										class="settings-range"
+										min="0"
+										max="2"
+										step="0.05"
+										value={state.consciousnessSettings.temperature}
+										oninput={(e) => state.handleLLMNumberSetting('temperature', Number(e.currentTarget.value))}
+									/>
+									<p class="hint">{m.app_set_temperature_hint()}</p>
+								</div>
+
+								<div class="llm-param-row">
+									<label class="llm-param-label" for="llm-top-p">
+										{m.app_set_top_p()}
+										<span class="llm-param-value">{state.consciousnessSettings.topP.toFixed(2)}</span>
+									</label>
+									<input
+										id="llm-top-p"
+										type="range" use:rangeProgress={state.consciousnessSettings.topP}
+										class="settings-range"
+										min="0"
+										max="1"
+										step="0.05"
+										value={state.consciousnessSettings.topP}
+										oninput={(e) => state.handleLLMNumberSetting('topP', Number(e.currentTarget.value))}
+									/>
+									<p class="hint">{m.app_set_top_p_hint()}</p>
+								</div>
+
+								<div class="llm-param-row">
+									<label class="llm-param-label" for="llm-max-tokens">
+										{m.app_set_max_tokens()}
+										<span class="llm-param-value">{state.consciousnessSettings.maxTokens ?? m.app_set_default()}</span>
+									</label>
+									<input
+										id="llm-max-tokens"
+										type="number"
+										class="settings-field"
+										min="1"
+										step="1"
+										placeholder={m.app_set_unlimited()} aria-label={m.app_set_unlimited()}
+										value={state.consciousnessSettings.maxTokens ?? ''}
+										oninput={(e) => {
+											const val = e.currentTarget.value;
+											state.handleLLMNumberSetting('maxTokens', val ? parseInt(val, 10) : undefined);
+										}}
+									/>
+									<p class="hint">{m.app_set_max_tokens_hint()}</p>
+								</div>
+
+								<div class="llm-param-row">
+									<label class="llm-param-label" for="llm-presence-penalty">
+										{m.app_set_presence_penalty()}
+										<span class="llm-param-value">{state.consciousnessSettings.presencePenalty.toFixed(1)}</span>
+									</label>
+									<input
+										id="llm-presence-penalty"
+										type="range" use:rangeProgress={state.consciousnessSettings.presencePenalty}
+										class="settings-range"
+										min="-2"
+										max="2"
+										step="0.1"
+										value={state.consciousnessSettings.presencePenalty}
+										oninput={(e) => state.handleLLMNumberSetting('presencePenalty', Number(e.currentTarget.value))}
+									/>
+									<p class="hint">{m.app_set_presence_penalty_hint()}</p>
+								</div>
+
+								<div class="llm-param-row">
+									<label class="llm-param-label" for="llm-frequency-penalty">
+										{m.app_set_frequency_penalty()}
+										<span class="llm-param-value">{state.consciousnessSettings.frequencyPenalty.toFixed(1)}</span>
+									</label>
+									<input
+										id="llm-frequency-penalty"
+										type="range" use:rangeProgress={state.consciousnessSettings.frequencyPenalty}
+										class="settings-range"
+										min="-2"
+										max="2"
+										step="0.1"
+										value={state.consciousnessSettings.frequencyPenalty}
+										oninput={(e) => state.handleLLMNumberSetting('frequencyPenalty', Number(e.currentTarget.value))}
+									/>
+									<p class="hint">{m.app_set_frequency_penalty_hint()}</p>
+								</div>
+							</div>
+						</details>
+						{/if}
 				{:else}
 					<div class="ai-field">
-						<span class="settings-label">Model</span>
+						<span class="settings-label">{m.app_set_model()}</span>
 						<ModelDropdown
 							models={state.llmModels}
 							value={state.activeModel}
 							onSelect={state.handleLLMModelChange}
-							placeholder="Select model..."
+							placeholder={m.app_onb_select_model()}
 							isLoading={state.llmIsLoading}
 							onRefresh={state.llmHasApiKey ? state.refreshLLMModels : undefined}
 							disabled={!state.llmHasApiKey}
-							disabledMessage="Enter API key first"
+							disabledMessage={m.app_onb_enter_key_first()}
 						/>
 					</div>
 				{/if}
@@ -261,12 +262,12 @@
 					{@const sight = settingsStore.resolveModelVision(state.activeProvider, model)}
 					<div class="setting-row">
 						<div class="setting-info">
-							<span class="setting-label">Can see images</span>
+							<span class="setting-label">{m.app_set_can_see_images()}</span>
 							<span class="setting-desc">{visionNote(sight.capable, sight.source, provider?.name)}</span>
 						</div>
 						<Switch
 							id="{idp}-sees-images"
-							label="This model can see images"
+							label={m.app_set_this_model_sees_images()}
 							checked={sight.capable}
 							onchange={(on) => settingsStore.setVisionOverride(state.activeProvider, model, on)}
 						/>
@@ -284,8 +285,8 @@
 		{:else}
 			<p class="hint">
 				{vision
-					? "Off. Photos go to your chat model. Turn this on to have another model describe them instead, and your chat model replies from that description. Useful when the chat model can't see images, or its image tokens cost more."
-					: 'Turn on chat to pick a provider and model.'}
+					? m.app_set_vision_off_hint()
+					: m.app_set_turn_on_chat_hint()}
 			</p>
 		{/if}
 	</div>
