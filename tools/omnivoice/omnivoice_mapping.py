@@ -28,6 +28,11 @@ def profile_key(voice: str, instructions: str, language: str) -> str:
     return f"{safe_voice}_{safe_lang}_{short_hash}"
 
 
+def is_valid_voice_id(value: str) -> bool:
+    """Reject clone ids that cannot be a plain file name in the voices dir."""
+    return bool(value) and len(value) <= 64 and re.fullmatch(r"[A-Za-z0-9_-]+", value) is not None
+
+
 def deterministic_seed(key: str) -> int:
     """Stable seed so a reference profile is reproducible across restarts."""
     return int(hashlib.sha256(key.encode()).hexdigest()[:8], 16) & 0x7FFFFFFF

@@ -13,9 +13,20 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from omnivoice_mapping import (  # noqa: E402
     build_speech_payload,
     deterministic_seed,
+    is_valid_voice_id,
     profile_key,
     sanitize_instructions,
 )
+
+
+class VoiceIdTest(unittest.TestCase):
+    def test_accepts_plain_names(self):
+        for value in ("Frech_DE", "Lidl-ES", "anna", "a1"):
+            self.assertTrue(is_valid_voice_id(value), value)
+
+    def test_rejects_path_material_and_empty_values(self):
+        for value in ("", "../evil", "a/b", "..", "a b", "a" * 65):
+            self.assertFalse(is_valid_voice_id(value), value)
 
 
 class BuildSpeechPayloadTest(unittest.TestCase):

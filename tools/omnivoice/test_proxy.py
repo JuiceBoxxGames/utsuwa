@@ -87,6 +87,29 @@ class ProxyRoutesTest(unittest.TestCase):
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["detail"], "'input' is required")
 
+    def test_clone_path_traversal_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            proxy._voices_dir = Path(tmp)
+            # The id must be rejected before any backend call; the placeholders
+            # keep _generate's startup assertions from masking the validation.
+            proxy._client = object()
+            proxy._semaphore = object()
+            response = self.client.post(
+                "/v1/audio/speech", json={"input": "hi", "voice": "clone:../evil"}
+            )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("clone", response.json()["detail"].lower())
+
+    def test_invalid_speed_is_a_bad_request(self) -> None:
+        response = self.client.post("/v1/audio/speech", json={"input": "hi", "speed": "fast"})
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], "'speed' must be a number")
+
+    def test_non_object_body_is_a_bad_request(self) -> None:
+        response = self.client.post("/v1/audio/speech", json=["x"])
+        self.assertEqual(response.status_code, 400)
+        self.assertEqual(response.json()["detail"], "Request body must be a JSON object")
+
 
 if __name__ == "__main__":
     unittest.main()

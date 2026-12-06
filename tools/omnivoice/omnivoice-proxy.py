@@ -51,6 +51,7 @@ from fastapi.responses import JSONResponse, Response
 from omnivoice_mapping import (
     build_speech_payload,
     deterministic_seed,
+    is_valid_voice_id,
     profile_key,
     sanitize_instructions,
 )
@@ -153,6 +154,18 @@ def log_speech_request(payload: dict[str, Any]) -> None:
 
 def _get_voice_dir() -> Path:
     return _voices_dir or Path.home() / ".omnivoice-proxy" / "voices"
+
+
+def _clone_paths(clone_id: str) -> tuple[Path, Path]:
+    """Resolve a clone id to its WAV/TXT files without leaving the voices dir."""
+    if not is_valid_voice_id(clone_id):
+        raise HTTPException(status_code=400, detail="Invalid clone id")
+    base = _get_voice_dir().resolve()
+    wav_path = (base / f"{clone_id}.wav").resolve()
+    txt_path = (base / f"{clone_id}.txt").resolve()
+    if not wav_path.is_relative_to(base) or not txt_path.is_relative_to(base):
+        raise HTTPException(status_code=400, detail="Invalid clone id")
+    return wav_path, txt_path
 
 
 def _get_profiles_dir() -> Path:
@@ -299,10 +312,9 @@ async def _generate(
 
     if voice.startswith("clone:"):
         clone_id = voice.replace("clone:", "", 1)
-        wav_path = _get_voice_dir() / f"{clone_id}.wav"
+        wav_path, txt_path = _clone_paths(clone_id)
         if not wav_path.exists():
             raise HTTPException(status_code=404, detail=f"Clone '{clone_id}' not found")
-        txt_path = _get_voice_dir() / f"{clone_id}.txt"
         voice_ref = wav_path.read_bytes()
         reference_text = txt_path.read_text(encoding="utf-8") if txt_path.exists() else ""
     elif voice in _PRESET_MAP or instructions:
@@ -531,7 +543,7 @@ async def clone_voice(
     voice_id: str = Form(...),
     ref_text: str = Form(""),
 ):
-    if not voice_id or not voice_id.replace("-", "").replace("_", "").isalnum():
+    if not is_valid_voice_id(voice_id):
         raise HTTPException(status_code=400, detail="voice_id must be alphanumeric (dashes/underscores allowed)")
 
     _get_voice_dir().mkdir(parents=True, exist_ok=True)
@@ -592,8 +604,7 @@ async def clone_voice(
 
 @app.delete("/v1/voices/clone/{clone_id}", dependencies=[Depends(_verify_token)])
 async def delete_clone(clone_id: str):
-    wav_path = _get_voice_dir() / f"{clone_id}.wav"
-    txt_path = _get_voice_dir() / f"{clone_id}.txt"
+    wav_path, txt_path = _clone_paths(clone_id)
     if not wav_path.exists() and not txt_path.exists():
         raise HTTPException(status_code=404, detail=f"Clone '{clone_id}' not found")
     wav_path.unlink(missing_ok=True)
@@ -601,23 +612,41 @@ async def delete_clone(clone_id: str):
     return {"deleted": clone_id}
 
 
+def _optional_number(body: dict[str, Any], key: str, caster: Any):
+    value = body.get(key)
+    if value is None:
+        return None
+    try:
+        return caster(value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=f"'{key}' must be a number") from None
+
+
 @app.post("/v1/audio/speech", dependencies=[Depends(_verify_token)])
 async def speech(request: Request):
-    body = await request.json()
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Request body must be valid JSON") from None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Request body must be a JSON object")
+
     text = body.get("input", "")
-    if not text:
+    if not isinstance(text, str) or not text.strip():
         raise HTTPException(status_code=400, detail="'input' is required")
 
     voice = body.get("voice", "")
+    if not isinstance(voice, str):
+        raise HTTPException(status_code=400, detail="'voice' must be a string")
     instructions = sanitize_instructions(body.get("instructions", ""))
     language = body.get("language", "en")
-    speed = float(body.get("speed", 1.0))
-    num_step = body.get("num_step")
-    position_temperature = body.get("position_temperature")
-    class_temperature = body.get("class_temperature")
+    if not isinstance(language, str):
+        raise HTTPException(status_code=400, detail="'language' must be a string")
+    speed_default = body.get("speed")
+    speed = 1.0 if speed_default is None else _optional_number(body, "speed", float)
     postprocess_output = body.get("postprocess_output")
-    duration = body.get("duration")
-    guidance_scale = body.get("guidance_scale")
+    if postprocess_output is not None and not isinstance(postprocess_output, bool):
+        raise HTTPException(status_code=400, detail="'postprocess_output' must be a boolean")
 
     log_speech_request(body)
 
@@ -627,12 +656,12 @@ async def speech(request: Request):
         instructions=instructions,
         language=language,
         speed=speed,
-        num_step=int(num_step) if num_step is not None else None,
-        position_temperature=float(position_temperature) if position_temperature is not None else None,
-        class_temperature=float(class_temperature) if class_temperature is not None else None,
+        num_step=_optional_number(body, "num_step", int),
+        position_temperature=_optional_number(body, "position_temperature", float),
+        class_temperature=_optional_number(body, "class_temperature", float),
         postprocess_output=postprocess_output,
-        duration=float(duration) if duration is not None else None,
-        guidance_scale=float(guidance_scale) if guidance_scale is not None else None,
+        duration=_optional_number(body, "duration", float),
+        guidance_scale=_optional_number(body, "guidance_scale", float),
     )
     return Response(content=wav, media_type="audio/wav")
 

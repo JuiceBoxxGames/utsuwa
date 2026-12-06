@@ -11,7 +11,7 @@ description: Run the OmniVoice text-to-speech model locally for a fully offline,
 
 - **Docker** and Docker Compose (or a compatible container runtime) installed on your machine.
 - Linux is recommended; the image is built and tested there.
-- **GPU path:** an NVIDIA GPU with a CUDA 12 capable driver and `nvidia-container-toolkit`. Tested with driver 610.57.04 on an RTX 3060.
+- **GPU path:** an NVIDIA GPU with a CUDA 12 capable driver and `nvidia-container-toolkit`.
 - **CPU path:** no GPU and no toolkit are needed; synthesis is slower.
 - **Disk:** about 1.4 GB for the GGUF model, plus the base image (CUDA images are large).
 - **Network:** only while building the image and for the one-time model download.
@@ -19,8 +19,9 @@ description: Run the OmniVoice text-to-speech model locally for a fully offline,
 ## Why audio.cpp
 
 The proxy runs the OmniVoice model through [audio.cpp](https://github.com/0xshug0/audio.cpp)
-(ggml/C++, Q8 GGUF) instead of loading PyTorch. Measured on an RTX 3060 12 GB
-with the same German text, against the earlier PyTorch proxy:
+(ggml/C++, Q8 GGUF) instead of loading PyTorch. Example measurements on a
+12 GB GPU with the same German text, against the earlier PyTorch proxy (your
+numbers will vary):
 
 | Metric | PyTorch proxy | audio.cpp |
 |---|---|---|
@@ -216,8 +217,8 @@ It builds on the `full-cpu` audio.cpp image and uses `server.cpu.json`. CPU
 synthesis is slower, especially on the first request after a restart, but needs
 no GPU. The model and voices setup is identical to the GPU path.
 
-As a reference: on a 16-core host with the default 8 threads, a 2-second German
-sentence took about 20 seconds with the Q8 model (roughly 9x real time). Treat
+As a reference, a 2-second German sentence took about 20 seconds with the Q8
+model on a desktop CPU with the default 8 threads (roughly 9x real time). Treat
 CPU mode as a fallback for short phrases and testing; raise `threads` in
 `server.cpu.json` to use more cores.
 
