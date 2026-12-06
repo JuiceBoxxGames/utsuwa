@@ -43,6 +43,15 @@ proxy_pid=$!
 
 stop_both() {
 	kill -TERM "$proxy_pid" "$backend_pid" 2>/dev/null || true
+	# Give both processes a short grace period, then force them down so the
+	# container exits and the restart policy can act.
+	for _ in $(seq 1 10); do
+		if ! kill -0 "$proxy_pid" 2>/dev/null && ! kill -0 "$backend_pid" 2>/dev/null; then
+			break
+		fi
+		sleep 1
+	done
+	kill -KILL "$proxy_pid" "$backend_pid" 2>/dev/null || true
 }
 trap stop_both TERM INT
 

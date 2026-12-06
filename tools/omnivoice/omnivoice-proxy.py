@@ -88,6 +88,10 @@ _profile_locks: dict[str, asyncio.Lock] = {}
 # contains full chat text. Opt in with OMNIVOICE_REQUEST_LOG=/path/to/file.
 REQUEST_LOG_PATH = os.environ.get("OMNIVOICE_REQUEST_LOG", "")
 
+# Uploaded reference audio is normalized to WAV; keep a bounded working set.
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MAX_REFERENCE_TEXT = 10_000
+
 # Text used to generate the initial reference audio for a preset profile.
 # Long enough to produce ~6 seconds of speech for a stable speaker embedding.
 _PROFILE_SEED_TEXTS: dict[str, str] = {
@@ -181,17 +185,18 @@ async def _post_speech(payload: dict[str, Any]) -> bytes:
                 f"{app.state.cfg.backend}/v1/audio/speech",
                 content=json.dumps(payload).encode(),
                 headers={"Content-Type": "application/json"},
-                timeout=300.0,
+                timeout=float(getattr(app.state.cfg, "backend_timeout", 300.0)),
             )
         except httpx.HTTPError as e:
-            raise HTTPException(status_code=502, detail=f"backend unavailable: {e}") from None
+            logger.warning("backend request failed: %s", e)
+            raise HTTPException(status_code=502, detail="The speech backend is unavailable") from None
     if response.status_code != 200:
-        raise HTTPException(
-            status_code=502,
-            detail=f"backend error {response.status_code}: {response.text[:200]}",
+        logger.warning(
+            "backend returned %d (%d bytes)", response.status_code, len(response.content)
         )
+        raise HTTPException(status_code=502, detail="The speech backend failed")
     if not response.content:
-        raise HTTPException(status_code=502, detail="backend returned no audio")
+        raise HTTPException(status_code=502, detail="The speech backend returned no audio")
     return response.content
 
 
@@ -334,8 +339,8 @@ async def _generate(
     )
 
     logger.info(
-        "synthesize: text=%r voice=%r language=%r speed=%s num_step=%s pos_temp=%s class_temp=%s",
-        text[:80],
+        "synthesize: chars=%d voice=%r language=%r speed=%s num_step=%s pos_temp=%s class_temp=%s",
+        len(text),
         voice,
         language,
         speed,
@@ -352,10 +357,10 @@ async def _generate(
         if len(wav) >= 4096:
             break
         logger.warning(
-            "Near-empty synthesis result (attempt %d/3, %d bytes) for text=%r",
+            "Near-empty synthesis result (attempt %d/3, %d bytes, %d chars)",
             attempt + 1,
             len(wav),
-            text[:80],
+            len(text),
         )
     return wav
 
@@ -396,14 +401,10 @@ async def http_exception_handler(request: Request, exc: HTTPException):
 
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception):
-    status = 500
-    detail = str(exc)
-    if isinstance(exc, HTTPException):
-        status = exc.status_code
-        detail = exc.detail
+    logger.exception("unhandled proxy error", exc_info=exc)
     return JSONResponse(
-        status_code=status,
-        content={"error": detail},
+        status_code=500,
+        content={"detail": "Internal proxy error"},
         headers={"Access-Control-Allow-Origin": "*"},
     )
 
@@ -535,10 +536,15 @@ async def clone_voice(
 
     _get_voice_dir().mkdir(parents=True, exist_ok=True)
 
+    if len(ref_text) > MAX_REFERENCE_TEXT:
+        raise HTTPException(status_code=400, detail="Reference text is too long")
+
     suffix = Path(ref_audio.filename or "audio.wav").suffix or ".wav"
-    file_bytes = await ref_audio.read()
+    file_bytes = await ref_audio.read(MAX_UPLOAD_BYTES + 1)
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Uploaded audio file is empty")
+    if len(file_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded audio file is too large")
 
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
         tmp.write(file_bytes)
@@ -565,7 +571,9 @@ async def clone_voice(
             )
         except subprocess.CalledProcessError as e:
             logger.error("ffmpeg normalization failed: %s", e.stderr)
-            raise HTTPException(status_code=400, detail=f"Could not normalize audio: {e.stderr}") from None
+            raise HTTPException(
+                status_code=400, detail="Could not normalize the uploaded audio"
+            ) from None
 
         if Path(normalized_path).stat().st_size < 4096:
             raise HTTPException(status_code=400, detail="Normalized audio too short")
@@ -640,6 +648,12 @@ def _parse_args():
     )
     p.add_argument("--model-id", default="omnivoice", help="audio.cpp model id to call")
     p.add_argument("--max-concurrent", type=int, default=1, help="Max concurrent backend requests")
+    p.add_argument(
+        "--backend-timeout",
+        type=float,
+        default=float(os.environ.get("OMNIVOICE_BACKEND_TIMEOUT") or 300.0),
+        help="Per-request backend timeout in seconds (env: OMNIVOICE_BACKEND_TIMEOUT)",
+    )
     p.add_argument("--voices-dir", default=None, help="Directory for cloned voices and persistent preset profiles")
     p.add_argument(
         "--auth-token",
@@ -657,6 +671,21 @@ def main():
     if args.voices_dir:
         _voices_dir = Path(args.voices_dir)
     _semaphore = asyncio.Semaphore(args.max_concurrent)
+
+    voices = _get_voice_dir()
+    try:
+        voices.mkdir(parents=True, exist_ok=True)
+        probe = voices / ".write-probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except OSError as e:
+        logger.warning(
+            "voices directory %s is not writable (uid=%s): %s; clone uploads and "
+            "profile generation will fail until the directory is writable",
+            voices,
+            os.getuid(),
+            e,
+        )
 
     app.state.cfg = args
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")

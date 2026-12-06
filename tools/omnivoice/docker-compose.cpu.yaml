@@ -11,7 +11,7 @@ services:
       context: .
       dockerfile: ./Dockerfile
       args:
-        BASE_IMAGE: ghcr.io/0xshug0/audio.cpp:full-cpu
+        BASE_IMAGE: ghcr.io/0xshug0/audio.cpp:full-cpu@sha256:c378fbe4dcf576a3610164cd4951be29f5ed07a9ab6396b2e52e0ad52cb42550
     container_name: omnivoice-proxy
     ports:
       - "127.0.0.1:8881:8881"

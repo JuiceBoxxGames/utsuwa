@@ -44,5 +44,7 @@ python tools/omnivoice/omnivoice-proxy.py --backend http://127.0.0.1:11441
 Run the unit tests with:
 
 ```bash
-python3 -m unittest tools/omnivoice/test_mapping.py
+python3 -m unittest discover -s tools/omnivoice -p 'test_*.py'
 ```
+
+The route tests use FastAPI's test client and need no backend or model.

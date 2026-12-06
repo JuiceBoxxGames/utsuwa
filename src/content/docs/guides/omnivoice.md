@@ -27,15 +27,22 @@ with the same German text, against the earlier PyTorch proxy:
 | VRAM idle | 4914 MiB | **1332 MiB** |
 | VRAM under load | 4914 MiB | **1804 MiB** |
 | Real-time factor (warm) | 0.35–0.59 | **0.19** |
-| First audio | 1.78–4.67 s | **0.54–0.86 s** (SSE) |
+| Backend first audio (SSE) | 1.78–4.67 s | **0.54–0.86 s** |
 
 That frees roughly 3 to 3.5 GB of VRAM for the language model on the same GPU,
 and the container no longer ships PyTorch or Python model weights. The HTTP
 surface and ports are unchanged.
 
+The proxy returns 24 kHz mono 16-bit WAV. Utsuwa requests a complete clip per
+speech segment, so the SSE figure is a backend benchmark, not an app-level
+streaming promise.
+
 Trade-offs: voice clones must be provided as reference audio (PyTorch `.pt`
 profiles cannot be read), and the GPU path is NVIDIA/CUDA; there is no ROCm
-build.
+build. The example builds on the community
+[`0xshug0/audio.cpp`](https://github.com/0xshug0/audio.cpp) image, pinned by
+digest in the Dockerfile; check its license and the GGUF model license before
+redistributing either.
 
 ## Start the proxy
 
@@ -48,6 +55,14 @@ mkdir -p tools/omnivoice/models/OmniVoice-GGUF tools/omnivoice/voices
 # https://huggingface.co/audio-cpp/audio.cpp-gguf
 # and place it at:
 #   tools/omnivoice/models/OmniVoice-GGUF/omnivoice-q8_0.gguf
+```
+
+The container runs as UID 1000 (`ubuntu`). Make the bind-mounted voices
+directory writable for that user, otherwise clone uploads and profile
+generation fail:
+
+```bash
+sudo chown -R 1000:1000 tools/omnivoice/voices
 ```
 
 Then build and start:
@@ -206,6 +221,9 @@ sentence took about 20 seconds with the Q8 model (roughly 9x real time). Treat
 CPU mode as a fallback for short phrases and testing; raise `threads` in
 `server.cpu.json` to use more cores.
 
+Long texts on CPU can exceed the default 300 s backend timeout. Send shorter
+segments or raise `OMNIVOICE_BACKEND_TIMEOUT` (seconds) for the proxy.
+
 ## Coming from the PyTorch proxy
 
 The old proxy kept the model and Python in a single PyTorch image and stored
@@ -216,6 +234,8 @@ cloned voices as `.pt` profiles. audio.cpp cannot read those profiles. To move:
    you already have (the same format the previous audio.cpp shim used).
 3. Re-create each `.pt` clone from its original recording: open **Settings >
    TTS > OmniVoice > Cloned > Clone New** and upload the source audio again.
+   The old `.pt` files are ignored by the new proxy; remove them once you no
+   longer need them.
 4. Keep the GGUF model in `tools/omnivoice/models/OmniVoice-GGUF/`.
 
 The HTTP API, ports, and Utsuwa settings do not change.
@@ -247,7 +267,7 @@ It checks `/health`, `/v1/models`, and `/v1/voices`, synthesises a few short cli
 The request mapping and profile keys have unit tests that need no backend:
 
 ```bash
-python3 -m unittest tools/omnivoice/test_mapping.py
+python3 -m unittest discover -s tools/omnivoice -p 'test_*.py'
 ```
 
 ## Troubleshooting
