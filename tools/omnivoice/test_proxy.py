@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import importlib.util
 import sys
 import tempfile
@@ -109,6 +110,14 @@ class ProxyRoutesTest(unittest.TestCase):
         response = self.client.post("/v1/audio/speech", json=["x"])
         self.assertEqual(response.status_code, 400)
         self.assertEqual(response.json()["detail"], "Request body must be a JSON object")
+
+    def test_profile_lock_entries_are_released_when_idle(self) -> None:
+        async def use_lock() -> None:
+            async with proxy._profile_lock("k"):
+                self.assertIn("k", proxy._profile_locks)
+
+        asyncio.run(use_lock())
+        self.assertEqual(proxy._profile_locks, {})
 
 
 if __name__ == "__main__":

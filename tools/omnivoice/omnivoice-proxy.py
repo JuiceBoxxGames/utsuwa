@@ -82,7 +82,23 @@ _app_started = False
 _voices_dir: Path | None = None
 
 # Locks to prevent concurrent profile generation for the same key.
-_profile_locks: dict[str, asyncio.Lock] = {}
+_profile_locks: dict[str, tuple[asyncio.Lock, int]] = {}
+
+
+@asynccontextmanager
+async def _profile_lock(key: str):
+    """Serialize profile creation per key and drop the entry when idle."""
+    lock, waiters = _profile_locks.get(key, (asyncio.Lock(), 0))
+    _profile_locks[key] = (lock, waiters + 1)
+    try:
+        async with lock:
+            yield
+    finally:
+        lock, waiters = _profile_locks[key]
+        if waiters <= 1:
+            _profile_locks.pop(key, None)
+        else:
+            _profile_locks[key] = (lock, waiters - 1)
 
 # Path to the request audit log. Each line is JSON with timestamp, parameters
 # and the input text as received by /v1/audio/speech. Off by default: the log
@@ -228,10 +244,7 @@ async def _get_or_create_profile(
     if wav_path.exists() and txt_path.exists():
         return wav_path.read_bytes(), txt_path.read_text(encoding="utf-8")
 
-    if key not in _profile_locks:
-        _profile_locks[key] = asyncio.Lock()
-
-    async with _profile_locks[key]:
+    async with _profile_lock(key):
         # Re-check after acquiring the lock (another request may have created it).
         if wav_path.exists() and txt_path.exists():
             return wav_path.read_bytes(), txt_path.read_text(encoding="utf-8")
