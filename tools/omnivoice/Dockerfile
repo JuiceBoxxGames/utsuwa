@@ -1,30 +1,37 @@
-FROM pytorch/pytorch:2.6.0-cuda12.4-cudnn9-runtime
+# OmniVoice example: audio.cpp backend plus the Utsuwa-compatible proxy in one
+# container. The base image is pinned by tag; pin a digest for a reproducible
+# deployment.
+ARG BASE_IMAGE=ghcr.io/0xshug0/audio.cpp:full-cuda12
+FROM ${BASE_IMAGE}
 
 ENV DEBIAN_FRONTEND=noninteractive \
-    HF_HOME=/data/hf_cache \
-    PYTHONUNBUFFERED=1
+    PYTHONUNBUFFERED=1 \
+    PATH=/opt/omnivoice/bin:$PATH
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    ffmpeg libsndfile1 sox git curl \
-    && rm -rf /var/lib/apt/lists/*
+# The base image already ships ffmpeg and curl and runs as the unprivileged
+# `ubuntu` user. Package installation and the venv need root for this build
+# step only; the runtime drops back to that user.
+USER root
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends python3-venv tini \
+    && rm -rf /var/lib/apt/lists/* \
+    && python3 -m venv /opt/omnivoice \
+    && /opt/omnivoice/bin/pip install --no-cache-dir "fastapi>=0.115" "uvicorn>=0.32" "httpx>=0.27" "python-multipart>=0.0.9"
 
-WORKDIR /app
+COPY server.json /app/server.json
+COPY server.cpu.json /app/server.cpu.json
+COPY omnivoice-proxy.py /app/omnivoice-proxy.py
+COPY omnivoice_mapping.py /app/omnivoice_mapping.py
+COPY start.sh /app/start.sh
+RUN chmod +x /app/start.sh \
+    && mkdir -p /data/voices \
+    && chown -R ubuntu:ubuntu /data /opt/omnivoice
 
-RUN pip install --no-cache-dir "omnivoice>=0.2" "fastapi>=0.115" "uvicorn[standard]>=0.32" "soundfile>=0.12" \
-    && pip cache purge
-
-COPY . /app/
-
-RUN mkdir -p /data/hf_cache \
-    && groupadd -r appuser \
-    && useradd -r -g appuser -d /app appuser \
-    && chown -R appuser:appuser /app /data
-
-USER appuser
+USER ubuntu
 
 EXPOSE 8881
 
 HEALTHCHECK --interval=30s --timeout=10s --start-period=600s --retries=3 \
-    CMD curl -fsS http://localhost:8881/health >/dev/null || exit 1
+    CMD curl -fsS http://127.0.0.1:8881/health >/dev/null || exit 1
 
-CMD ["python", "omnivoice-proxy.py", "--host", "0.0.0.0", "--port", "8881", "--device", "cuda"]
+ENTRYPOINT ["/usr/bin/tini", "--", "/app/start.sh"]

@@ -1,0 +1,16 @@
+{
+  "host": "127.0.0.1",
+  "port": 11441,
+  "backend": "cuda",
+  "device": 0,
+  "threads": 8,
+  "models": [
+    {
+      "id": "omnivoice",
+      "family": "omnivoice",
+      "path": "/models/OmniVoice-GGUF/omnivoice-q8_0.gguf",
+      "task": "tts",
+      "mode": "streaming"
+    }
+  ]
+}

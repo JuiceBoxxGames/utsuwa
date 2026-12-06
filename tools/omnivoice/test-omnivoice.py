@@ -4,7 +4,7 @@ Test client for omnivoice-proxy — verifies the minimal endpoint set.
 
 Usage:
   # Start proxy in another terminal first:
-  #   python tools/omnivoice/omnivoice-proxy.py --device cpu
+  #   docker compose -f tools/omnivoice/docker-compose.cpu.yaml up -d
   #
   # Then run:
   python tools/omnivoice/test-omnivoice.py

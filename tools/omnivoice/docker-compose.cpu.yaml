@@ -10,16 +10,17 @@ services:
     build:
       context: .
       dockerfile: ./Dockerfile
+      args:
+        BASE_IMAGE: ghcr.io/0xshug0/audio.cpp:full-cpu
     container_name: omnivoice-proxy
-    command:
-      ["python", "omnivoice-proxy.py", "--host", "0.0.0.0", "--port", "8881", "--device", "cpu"]
     ports:
       - "127.0.0.1:8881:8881"
-    ipc: host
-    shm_size: "2g"
     volumes:
-      - omnivoice-cache:/data/hf_cache
+      - ./models:/models:ro
+      - ./voices:/data/voices
+      # CPU backend configuration instead of the CUDA default.
+      - ./server.cpu.json:/app/server.json:ro
+    environment:
+      OMNIVOICE_AUTH_TOKEN: ${OMNIVOICE_AUTH_TOKEN:-}
+      OMNIVOICE_REQUEST_LOG: ${OMNIVOICE_REQUEST_LOG:-}
     restart: unless-stopped
-
-volumes:
-  omnivoice-cache:

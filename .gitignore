@@ -33,6 +33,14 @@ src/routes/(shots)/
 # Internal working notes, never tracked
 docs/superpowers/
 
+# Local OmniVoice model and voice material (never commit personal clones)
+tools/omnivoice/models/
+tools/omnivoice/voices/
+tools/omnivoice/docker-compose.override.yml
+tools/omnivoice/docker-compose.override.yaml
+__pycache__/
+*.pyc
+
 # Browser test artifacts
 playwright-report/
 test-results/
