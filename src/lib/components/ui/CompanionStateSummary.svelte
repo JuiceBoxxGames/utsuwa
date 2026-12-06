@@ -3,6 +3,25 @@
 	import { characterStore } from '$lib/stores/character.svelte';
 	import { m } from '$lib/paraglide/messages';
 	const character = $derived(characterStore.state);
+
+	// Built-in mood causes are stored in the save file (legacy saves hold the
+	// English text), so localize them at display time. Model-written causes are
+	// already in the conversation language and pass through unchanged.
+	function causeLabel(cause: string): string {
+		switch (cause) {
+			case 'missing you':
+				return m.app_state_cause_missing_you();
+			case 'positive conversation':
+				return m.app_state_cause_positive();
+			case 'concerning conversation':
+				return m.app_state_cause_concerning();
+			default:
+				return cause;
+		}
+	}
+	const moodCause = $derived(
+		character.mood.causes.length > 0 ? causeLabel(character.mood.causes.at(-1)!) : null
+	);
 	const mood = $derived(characterStore.moodInfo);
 	const relationship = $derived([
 		{ label: m.app_state_affection(), value: characterStore.affectionPercent },
@@ -34,7 +53,7 @@
 			<span class="mood-symbol" style:color={mood.color}><Icon name={mood.icon} size={22} /></span>
 			<div><strong>{mood.name}</strong><p>{mood.description}</p></div>
 		</div>
-		{#if character.mood.causes.length > 0}<p class="mood-cause">{character.mood.causes.at(-1)}</p>{/if}
+		{#if moodCause}<p class="mood-cause">{moodCause}</p>{/if}
 		<dl>{@render metric(m.app_state_energy(), character.energy)}{@render metric(m.app_state_mood_intensity(), character.mood.intensity)}</dl>
 	</section>
 	{#if characterStore.appMode === 'dating_sim'}
