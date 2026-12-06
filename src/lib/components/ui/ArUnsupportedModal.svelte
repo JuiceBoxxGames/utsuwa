@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { Icon } from '$lib/components/ui';
+	import { m } from '$lib/paraglide/messages';
 	import { Dialog } from 'bits-ui';
 
 	interface Props {
@@ -15,9 +16,9 @@
  <Dialog.Content>
  {#snippet child({ props })}
  <div {...props} class="ar-modal ui-dialog">
-  <Dialog.Title class="sr-only">AR mode requirements</Dialog.Title>
-  <Dialog.Description class="sr-only">Devices and browsers that support augmented reality.</Dialog.Description>
-		<button class="ar-close btn btn-ghost btn-icon" onclick={onclose} aria-label="Close">
+  <Dialog.Title class="sr-only">{m.app_ui_ar_requirements()}</Dialog.Title>
+  <Dialog.Description class="sr-only">{m.app_ui_ar_requirements_desc()}</Dialog.Description>
+		<button class="ar-close btn btn-ghost btn-icon" onclick={onclose} aria-label={m.app_ui_close()}>
 			<Icon name="x" size={14} />
 		</button>
 
@@ -28,29 +29,27 @@
 			</div>
 		</div>
 
-		<h2>See her in your space</h2>
+		<h2>{m.app_ui_ar_title()}</h2>
 		<p>
-			AR mode puts your companion right on your floor: walk around her, move her wherever you
-			like, and resize her with a pinch. It just needs a browser that speaks WebXR.
+			{m.app_ui_ar_body()}
 		</p>
 
 		<div class="ar-devices">
 			<div class="ar-device">
-				<span class="ar-device-name">Android phone or tablet</span>
+				<span class="ar-device-name">{m.app_ui_ar_android()}</span>
 				<span class="ar-device-via">Chrome</span>
 			</div>
 			<div class="ar-device">
 				<span class="ar-device-name">Meta Quest</span>
-				<span class="ar-device-via">Headset browser</span>
+				<span class="ar-device-via">{m.app_ui_ar_headset_browser()}</span>
 			</div>
 		</div>
 
 		<p class="ar-footnote">
-			iPhones don't support WebXR yet: open this page on one of the devices above and the AR
-			button lights up automatically.
+			{m.app_ui_ar_footnote()}
 		</p>
 
-		<button class="btn btn-primary" onclick={onclose}>Got it</button>
+		<button class="btn btn-primary" onclick={onclose}>{m.app_ui_got_it()}</button>
 	</div>
  {/snippet}</Dialog.Content>
 </Dialog.Portal>

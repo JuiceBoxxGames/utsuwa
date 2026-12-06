@@ -1,6 +1,7 @@
 <script lang="ts">
 	import type { Scene, SceneChoice, EventType } from '$lib/types/events';
 	import type { StateUpdates } from '$lib/types/character';
+	import { m } from '$lib/paraglide/messages';
 	import { Icon } from '$lib/components/ui';
 	import { Dialog } from 'bits-ui';
 	import { tick } from 'svelte';
@@ -13,6 +14,14 @@
 		/** She is still writing the scene; hold on a waiting state. */
 		pending?: boolean;
 		eventName: string;
+		eventId?: string;
+		/**
+		 * True when `scene` is the static scene shipped with the event data.
+		 * Static scenes stay English for the model (they are the template it
+		 * rewrites), so they are localized here at display time. Model-written
+		 * scenes already match the conversation language and pass through.
+		 */
+		translate?: boolean;
 		eventType?: EventType;
 		companionName?: string;
 		overlay?: boolean;
@@ -20,7 +29,31 @@
 		onClose: () => void;
 	}
 
-	let { scene, pending = false, eventName, eventType, companionName = 'Companion', overlay = false, onComplete, onClose }: Props = $props();
+	let { scene, pending = false, eventName, eventId, translate = false, eventType, companionName, overlay = false, onComplete, onClose }: Props = $props();
+
+	const speakerName = $derived(companionName || m.app_ui_companion_fallback());
+
+	// Static event scenes are localized by event id: `app_evt_<id>`,
+	// `app_evt_<id>_intro`, `app_evt_<id>_dialogue`, `app_evt_<id>_choice_N`,
+	// `app_evt_<id>_choice_N_response`, `app_evt_<id>_outro`. Missing keys fall
+	// back to the English data, so new events stay readable untranslated.
+	function evt(key: string): string | null {
+		if (!eventId || !translate) return null;
+		const fn = (m as unknown as Record<string, unknown>)[key];
+		return typeof fn === 'function' ? String((fn as () => string)()) : null;
+	}
+
+	const displayName = $derived(evt(`app_evt_${eventId}`) ?? eventName);
+	const introText = $derived(evt(`app_evt_${eventId}_intro`) ?? scene.intro);
+	const dialogueText = $derived(evt(`app_evt_${eventId}_dialogue`) ?? scene.dialogue);
+	const outroText = $derived(evt(`app_evt_${eventId}_outro`) ?? scene.outro);
+	const displayChoices = $derived(
+		(scene.choices ?? []).map((c, i) => ({
+			...c,
+			text: evt(`app_evt_${eventId}_choice_${i + 1}`) ?? c.text,
+			response: evt(`app_evt_${eventId}_choice_${i + 1}_response`) ?? c.response
+		}))
+	);
 
 	// Get icon based on event type
 	const eventIcon = $derived.by(() => {
@@ -75,7 +108,7 @@
 	function handleChoice(index: number) {
 		if (!scene?.choices) return;
 
-		selectedChoice = scene.choices[index];
+		selectedChoice = displayChoices[index];
 		selectedChoiceIndex = index;
 		phase = 'response';
 	}
@@ -101,11 +134,11 @@
 				{#snippet child({ props })}
 					<h2 {...props} class="event-title">
 						<Icon name={eventIcon} size={18} />
-						<span>{eventName}</span>
+						<span>{displayName}</span>
 					</h2>
 				{/snippet}
 			</Dialog.Title>
-			<button class="btn btn-ghost btn-icon" onclick={onClose} aria-label="Close">
+			<button class="btn btn-ghost btn-icon" onclick={onClose} aria-label={m.app_ui_close()}>
 				<Icon name="x" size={16} />
 			</button>
 		</div>
@@ -115,25 +148,25 @@
 			{#key pending ? 'pending' : phase}
 				<div class="phase-wrap" in:pop={{ duration: 260, y: 10 }}>
 			{#if pending}
-				<div class="scene-waiting" role="status" aria-label="{companionName} is writing">
-					<div class="speaker-name">{companionName}</div>
+				<div class="scene-waiting" role="status" aria-label={m.app_ui_companion_writing({ name: speakerName })}>
+					<div class="speaker-name">{speakerName}</div>
 					<div class="waiting-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-					<button class="btn btn-primary" disabled>Continue</button>
+					<button class="btn btn-primary" disabled>{m.app_ui_continue()}</button>
 				</div>
-			{:else if phase === 'intro' && scene.intro}
-				<div class="scene-intro">
-					<p class="intro-text">{scene.intro}</p>
-					<button class="btn btn-primary" onclick={advance}>Continue</button>
+				{:else if phase === 'intro' && scene.intro}
+					<div class="scene-intro">
+						<p class="intro-text">{introText}</p>
+					<button class="btn btn-primary" onclick={advance}>{m.app_ui_continue()}</button>
 				</div>
 			{/if}
 
 			<!-- Dialogue phase -->
 			{#if phase === 'dialogue' && scene.dialogue}
 				<div class="scene-dialogue">
-					<div class="speaker-name">{companionName}</div>
-					<p class="dialogue-text">"{scene.dialogue}"</p>
+					<div class="speaker-name">{speakerName}</div>
+					<p class="dialogue-text">"{dialogueText}"</p>
 					{#if !scene.choices || scene.choices.length === 0}
-						<button class="btn btn-primary" onclick={advance}>Continue</button>
+						<button class="btn btn-primary" onclick={advance}>{m.app_ui_continue()}</button>
 					{/if}
 				</div>
 			{/if}
@@ -141,9 +174,9 @@
 			<!-- Choices phase -->
 			{#if phase === 'choices' && scene.choices}
 				<div class="scene-choices">
-					<div class="speaker-name">{companionName}</div>
-					<p class="dialogue-text">"{scene.dialogue}"</p>
-					<ChoiceDialog choices={scene.choices} onSelect={handleChoice} />
+					<div class="speaker-name">{speakerName}</div>
+					<p class="dialogue-text">"{dialogueText}"</p>
+					<ChoiceDialog choices={displayChoices} onSelect={handleChoice} />
 				</div>
 			{/if}
 
@@ -151,25 +184,25 @@
 			{#if phase === 'response' && selectedChoice}
 				<div class="scene-response">
 					<div class="your-choice">
-						<span class="choice-label">You said:</span>
+						<span class="choice-label">{m.app_ui_you_said()}</span>
 						<p class="choice-text">"{selectedChoice.text}"</p>
 					</div>
-					<div class="speaker-name">{companionName}</div>
+					<div class="speaker-name">{speakerName}</div>
 					<p class="dialogue-text">"{selectedChoice.response}"</p>
-					<button class="btn btn-primary" onclick={advance}>Continue</button>
+					<button class="btn btn-primary" onclick={advance}>{m.app_ui_continue()}</button>
 				</div>
 			{/if}
 
 			<!-- Outro phase -->
 			{#if phase === 'outro' && scene.outro}
 				<div class="scene-outro">
-					<p class="outro-text">{scene.outro}</p>
-					<button class="btn btn-primary" onclick={advance}>Finish</button>
+					<p class="outro-text">{outroText}</p>
+					<button class="btn btn-primary" onclick={advance}>{m.app_ui_finish()}</button>
 				</div>
 			{/if}
 
 			{#if phase !== 'choices' && !pending}
-				<div class="hint">Click to continue</div>
+				<div class="hint">{m.app_ui_click_to_continue()}</div>
 			{/if}
 				</div>
 			{/key}
