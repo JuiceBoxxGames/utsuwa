@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { browser } from '$app/environment';
+	import { m } from '$lib/paraglide/messages';
 	import { chatStore } from '$lib/stores/chat.svelte';
 	import { displayStore, REVEAL_SPEED_MS } from '$lib/stores/display.svelte';
 	import { Icon, ShimmerLabel } from '$lib/components/ui';
@@ -66,7 +67,7 @@
 
 	function handleClearHistory() {
 		if (!browser) return;
-		if (confirm('Delete all messages in this chat?')) {
+		if (confirm(m.app_chat_delete_all_confirm())) {
 			chatStore.clearMessages();
 		}
 	}
@@ -82,12 +83,12 @@
 	class:pin-left={displayStore.sidebarPosition === 'left'}
 >
 	<div class="window-header">
-		<span class="chat-title">Conversation</span>
+		<span class="chat-title">{m.app_chat_conversation()}</span>
 		<button
 			class="clear-btn"
 			onclick={handleClearHistory}
-			aria-label="Clear chat history"
-			title="Clear chat history"
+			aria-label={m.app_chat_clear_history()}
+			title={m.app_chat_clear_history()}
 			disabled={visibleMessages.length === 0}
 		>
 			<Icon name="trash" size={14} />
@@ -96,7 +97,7 @@
 
 	<div class="messages" bind:this={messagesEl}>
 		{#if visibleMessages.length === 0 && !isTyping}
-			<p class="empty-hint">No messages yet.</p>
+			<p class="empty-hint">{m.app_chat_no_messages()}</p>
 		{:else}
 			{#each visibleMessages as msg (msg.id)}
 				{@const isLastAssistant = msg.id === lastAssistantId}
@@ -118,7 +119,7 @@
 								<p>{@html renderMarkdown(msg.content)}</p>
 							{/if}
 						</div>
-						{#if msg.content}<CopyButton text={msg.content} label="Copy message" />{/if}
+						{#if msg.content}<CopyButton text={msg.content} label={m.app_chat_copy_message()} />{/if}
 					</div>
 				{/if}
 			{/each}
@@ -139,7 +140,7 @@
 	{#if open && chatDraftStore.dropActive}
 		<div class="drop-overlay">
 			<Icon name="camera" size={22} />
-			<span>Drop a photo to show her</span>
+			<span>{m.app_chat_drop_photo()}</span>
 		</div>
 	{/if}
 </div>
