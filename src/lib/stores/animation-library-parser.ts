@@ -1,6 +1,9 @@
 // Pure half of the animation library: built-in defaults plus the parser for the
 // metadata saved in localStorage. Blobs live in localforage, not here.
 
+// Node-tested data module: import the Paraglide barrel by explicit file, not $lib.
+import { m } from '../paraglide/messages.js';
+
 export interface AnimationEntry {
 	id: string;
 	name: string;
@@ -37,13 +40,13 @@ export const MAX_DESCRIPTION_LENGTH = 300;
 
 // Names and descriptions by dezihh (dezihh/utsuwa#5)
 export const BUILTIN_ANIMATIONS: readonly AnimationEntry[] = [
-	['vrma_01', 'Show Full Body', 'Step back and present the full avatar body'],
-	['vrma_02', 'Greeting', 'Greet with a polite bowing motion'],
-	['vrma_03', 'Peace Sign', 'Make a peace sign with the fingers'],
-	['vrma_04', 'Shoot', 'Point finger forward like shooting'],
-	['vrma_05', 'Spin', 'Spin around once'],
-	['vrma_06', 'Model Pose', 'Strike a confident model pose'],
-	['vrma_07', 'Squat', 'Squat down briefly']
+	['vrma_01', m.app_anim_show_full_body(), m.app_anim_show_full_body_desc()],
+	['vrma_02', m.app_anim_greeting(), m.app_anim_greeting_desc()],
+	['vrma_03', m.app_anim_peace_sign(), m.app_anim_peace_sign_desc()],
+	['vrma_04', m.app_anim_shoot(), m.app_anim_shoot_desc()],
+	['vrma_05', m.app_anim_spin(), m.app_anim_spin_desc()],
+	['vrma_06', m.app_anim_model_pose(), m.app_anim_model_pose_desc()],
+	['vrma_07', m.app_anim_squat(), m.app_anim_squat_desc()]
 ].map(([id, name, description]) => ({
 	id,
 	name,
@@ -56,8 +59,8 @@ export const BUILTIN_ANIMATIONS: readonly AnimationEntry[] = [
 export const BUILTIN_IDLES: readonly AnimationEntry[] = ['idle', 'idle_2', 'idle_3', 'idle_4', 'idle_5'].map(
 	(file, i) => ({
 		id: `idle_${i + 1}`,
-		name: `Idle ${i + 1}`,
-		description: 'Built-in idle loop',
+		name: m.app_anim_idle({ n: i + 1 }),
+		description: m.app_anim_idle_desc(),
 		url: `/animations/${file}.vrma`,
 		llmEnabled: false,
 		kind: 'idle' as const

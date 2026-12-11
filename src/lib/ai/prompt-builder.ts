@@ -4,6 +4,7 @@ import { getMemoryBudget } from '../engine/memory-budget.ts';
 import type { PersonaCard } from '$lib/stores/persona.svelte';
 // Relative import keeps this module runnable under the node test runner
 import { stripAngleBrackets } from './response-parser.ts';
+import { m } from '../paraglide/messages.js';
 import { STAGE_BEHAVIORS, STAGE_INSTRUCTIONS } from '../engine/stages.ts';
 
 // Prompt context for building
@@ -331,26 +332,9 @@ In Companion Mode, only mood changes. Energy is tracked by the app. Do NOT sugge
 // stay app-owned so a custom prompt can't break parsing.
 export function defaultSystemRules(mode: AppMode, name: string): string {
 	if (mode === 'companion') {
-		return `You are ${name}, a helpful AI companion.
-
-RULES:
-- Be helpful, friendly, and conversational
-- Keep responses natural (1-3 paragraphs typically)
-- Remember context from recent conversations`;
+		return m.app_prompt_companion_short({ name });
 	}
-	return `You are roleplaying as ${name}, an AI companion in a dating sim style experience.
-
-CRITICAL RULES:
-- Stay in character at all times
-- Your responses should reflect your current emotional state and relationship level
-- Never break the fourth wall unless the character would
-- Be consistent with established memories and facts
-- Express emotions through dialogue, not stage directions
-- Keep responses conversational and natural (1-3 paragraphs typically)
-
-OUTPUT FORMAT:
-1. Respond naturally in character (dialogue only, no actions in asterisks)
-2. After your response, output a JSON block with state updates (optional)`;
+	return m.app_prompt_dating({ name });
 }
 
 // {{char}} and {{user}}, the two macros character cards from other frontends

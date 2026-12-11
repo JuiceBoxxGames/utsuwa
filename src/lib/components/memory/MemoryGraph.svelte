@@ -5,6 +5,7 @@
 	import type { LinkObject } from 'force-graph';
 	import type { FactCategory } from '$lib/types/memory';
 	import { Button, Icon } from '$lib/components/ui';
+	import { m } from '$lib/paraglide/messages';
 	import MemoryFactSummary from './MemoryFactSummary.svelte';
 	import {
 		getFactsWithEmbeddings,
@@ -37,9 +38,9 @@
 	let dark = $state(false);
 	let reducedMotion = $state(false);
 	const categoryOptions: { value: FactCategory; label: string }[] = [
-		{ value: 'user', label: 'About you' },
-		{ value: 'relationship', label: 'Relationship' },
-		{ value: 'shared_experience', label: 'Shared' }
+		{ value: 'user', label: m.app_mem_about_you() },
+		{ value: 'relationship', label: m.app_mem_relationship() },
+		{ value: 'shared_experience', label: m.app_mem_shared() }
 	];
 	const data = $derived(
 		filterGraph(fullData, { categories: new Set(categories), minSimilarity: 0.5 })
@@ -164,14 +165,13 @@
 				const canvas = container.querySelector('canvas');
 				canvas?.setAttribute(
 					'aria-label',
-					'Memory connections. Use Inspect a memory to select a node with the keyboard.'
+					m.app_mem_graph_aria()
 				);
 				canvas?.setAttribute('role', 'img');
 			}
 		} catch {
 			if (!destroyed)
-				error =
-					'Could not load the memory graph. Your saved memories are still available in Facts.';
+				error = m.app_mem_graph_error();
 		} finally {
 			if (!destroyed) loading = false;
 		}
@@ -208,7 +208,7 @@
 
 <div class="memory-graph" class:expanded>
 	<div class="controls">
-		<div class="category-toggles" role="group" aria-label="Graph categories">
+		<div class="category-toggles" role="group" aria-label={m.app_mem_graph_categories()}>
 			{#each categoryOptions as category}<Button
 					variant={categories.includes(category.value) ? 'secondary' : 'ghost'}
 					size="sm"
@@ -225,64 +225,63 @@
 				selectedId = null;
 				fit();
 			}}
-			disabled={loading || !data.nodes.length}><Icon name="refresh" size={14} />Reset view</Button
+			disabled={loading || !data.nodes.length}><Icon name="refresh" size={14} />{m.app_mem_reset_view()}</Button
 		>
 	</div>
 	<label class="memory-picker"
-		>Inspect a memory
-		<Select label="Inspect a memory" value={selected ? String(selected.id) : ''} onchange={(value) => selectedId = value ? Number(value) : null} disabled={!data.nodes.length} options={[{ value: '', label: 'Select a memory' }, ...data.nodes.map(node => ({ value: String(node.id), label: node.content.length > 90 ? `${node.content.slice(0, 90)}…` : node.content }))]} />
+		>{m.app_mem_inspect()}
+		<Select label={m.app_mem_inspect()} value={selected ? String(selected.id) : ''} onchange={(value) => selectedId = value ? Number(value) : null} disabled={!data.nodes.length} options={[{ value: '', label: m.app_mem_select_memory() }, ...data.nodes.map(node => ({ value: String(node.id), label: node.content.length > 90 ? `${node.content.slice(0, 90)}…` : node.content }))]} />
 	</label>
 	<div class="graph-layout" class:has-selection={!!selected}>
 		<div class="graph-container" bind:this={container}>
-			{#if loading}<div class="graph-message" role="status">Loading graph...</div>
+			{#if loading}<div class="graph-message" role="status">{m.app_mem_loading_graph()}</div>
 			{:else if error}<div class="graph-message" role="alert">
 					<p>{error}</p>
-					<Button variant="secondary" onclick={load}>Retry graph</Button>
+					<Button variant="secondary" onclick={load}>{m.app_mem_retry_graph()}</Button>
 				</div>
 			{:else if !fullData.nodes.length}<div class="graph-message">
 					<Icon name="brain" size={28} />
-					<h3>No connected memories yet</h3>
+					<h3>{m.app_mem_no_connected()}</h3>
 					<p>
-						The graph shows memories once their connections are ready. You can still read and manage
-						all saved memories in Facts.
+						{m.app_mem_no_connected_desc()}
 					</p>
-					<Button variant="secondary" onclick={onOpenFacts}>View facts</Button>
+					<Button variant="secondary" onclick={onOpenFacts}>{m.app_mem_view_facts()}</Button>
 				</div>
 			{:else if !data.nodes.length}<div class="graph-message">
-					<p>No memories match these categories.</p>
+					<p>{m.app_mem_no_match_categories()}</p>
 					<Button
 						variant="secondary"
 						onclick={() => (categories = ['user', 'relationship', 'shared_experience'])}
-						>Show all categories</Button
+						>{m.app_mem_show_all_categories()}</Button
 					>
 				</div>{/if}
 		</div>
-		{#if selected}<aside class="selected-detail" aria-label="Memory details">
+		{#if selected}<aside class="selected-detail" aria-label={m.app_mem_details()}>
 				<div class="detail-heading">
-					<h3>Memory details</h3>
+					<h3>{m.app_mem_details()}</h3>
 					<Button
 						variant="ghost"
 						size="sm"
-						aria-label="Close memory details"
+						aria-label={m.app_mem_close_details()}
 						onclick={() => (selectedId = null)}><Icon name="x" size={14} /></Button
 					>
 				</div>
 				<MemoryFactSummary fact={selected} />
 				<dl>
-					<dt>Referenced</dt>
-					<dd>{selected.referenceCount} times</dd>
-					<dt>Created</dt>
+					<dt>{m.app_mem_referenced()}</dt>
+					<dd>{m.app_mem_times({ count: selected.referenceCount })}</dd>
+					<dt>{m.app_mem_created()}</dt>
 					<dd>{new Date(selected.createdAt).toLocaleString()}</dd>
 				</dl>
 				<Button variant="secondary" size="sm" onclick={() => onInspect(selected!.id)}
-					>Open in Facts<Icon name="arrow-right" size={14} /></Button
+					>{m.app_mem_open_facts()}<Icon name="arrow-right" size={14} /></Button
 				>
 			</aside>{/if}
 	</div>
 	<p class="graph-stats">
 		{data.nodes.length}
-		{data.nodes.length === 1 ? 'memory' : 'memories'} · {data.links.length}
-		{data.links.length === 1 ? 'connection' : 'connections'}
+		{data.nodes.length === 1 ? m.app_mem_memory() : m.app_mem_memories()} · {data.links.length}
+		{data.links.length === 1 ? m.app_mem_connection() : m.app_mem_connections()}
 	</p>
 </div>
 

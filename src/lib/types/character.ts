@@ -1,4 +1,7 @@
 // App mode - determines relationship mechanics
+// Node-tested data module: import the Paraglide barrel by explicit file, not $lib.
+import { m } from '../paraglide/messages.js';
+
 export type AppMode = 'companion' | 'dating_sim';
 
 // Emotion types for mood state
@@ -141,8 +144,7 @@ export interface StateUpdates {
 }
 
 // Default system prompt for new characters
-export const DEFAULT_SYSTEM_PROMPT =
-	'You are a friendly AI assistant named Utsuwa. You communicate through a VRM avatar and can express emotions through facial expressions and gestures. Be helpful, conversational, and engaging.';
+export const DEFAULT_SYSTEM_PROMPT = m.app_prompt_default();
 
 // Stage display info
 export interface RelationshipStageInfo {
@@ -154,56 +156,56 @@ export interface RelationshipStageInfo {
 
 export const RELATIONSHIP_STAGE_INFO: Record<RelationshipStage, RelationshipStageInfo> = {
 	companion: {
-		name: 'Companion',
-		description: 'Your helpful AI assistant',
+		name: m.app_state_stage_companion(),
+		description: m.app_state_stage_companion_desc(),
 		color: 'var(--color-info)',
 		icon: 'sparkles'
 	},
 	stranger: {
-		name: 'Stranger',
-		description: 'You just met. She is polite but guarded.',
+		name: m.app_state_stage_stranger(),
+		description: m.app_state_stage_stranger_desc(),
 		color: '#9ca0b0', // overlay0
 		icon: '👤'
 	},
 	acquaintance: {
-		name: 'Acquaintance',
-		description: 'She is starting to warm up to you.',
+		name: m.app_state_stage_acquaintance(),
+		description: m.app_state_stage_acquaintance_desc(),
 		color: '#1e66f5', // blue
 		icon: '👋'
 	},
 	friend: {
-		name: 'Friend',
-		description: 'She is comfortable around you and enjoys your company.',
+		name: m.app_state_stage_friend(),
+		description: m.app_state_stage_friend_desc(),
 		color: '#40a02b', // green
 		icon: '😊'
 	},
 	close_friend: {
-		name: 'Close Friend',
-		description: 'She trusts you deeply and shares her thoughts freely.',
+		name: m.app_state_stage_close_friend(),
+		description: m.app_state_stage_close_friend_desc(),
 		color: '#8839ef', // mauve
 		icon: '💜'
 	},
 	romantic_interest: {
-		name: 'Romantic Interest',
-		description: 'There is something more between you...',
+		name: m.app_state_stage_romantic_interest(),
+		description: m.app_state_stage_romantic_interest_desc(),
 		color: '#ea76cb', // pink
 		icon: '💕'
 	},
 	dating: {
-		name: 'Dating',
-		description: 'You are together now. She is openly affectionate.',
+		name: m.app_state_stage_dating(),
+		description: m.app_state_stage_dating_desc(),
 		color: '#dd7878', // flamingo
 		icon: '💑'
 	},
 	committed: {
-		name: 'Committed',
-		description: 'Deep commitment and love. Partners in everything.',
+		name: m.app_state_stage_committed(),
+		description: m.app_state_stage_committed_desc(),
 		color: '#d20f39', // red
 		icon: '💖'
 	},
 	soulmate: {
-		name: 'Soulmate',
-		description: 'Profound, unshakeable bond. True partners.',
+		name: m.app_state_stage_soulmate(),
+		description: m.app_state_stage_soulmate_desc(),
 		color: '#e64553', // maroon
 		icon: '💞'
 	}
@@ -218,16 +220,16 @@ export interface MoodInfo {
 }
 
 export const MOOD_INFO: Record<Emotion, MoodInfo> = {
-	happy: { name: 'Happy', description: 'Feeling good!', color: 'var(--mood-happy)', icon: 'smile' },
-	sad: { name: 'Sad', description: 'Feeling down...', color: 'var(--mood-sad)', icon: 'sad' },
-	excited: { name: 'Excited', description: 'So excited!', color: 'var(--mood-excited)', icon: 'sparkles' },
-	anxious: { name: 'Anxious', description: 'A bit worried...', color: 'var(--mood-anxious)', icon: 'alert-circle' },
-	content: { name: 'Content', description: 'Peacefully content', color: 'var(--mood-content)', icon: 'sun' },
-	frustrated: { name: 'Frustrated', description: 'Ugh...', color: 'var(--mood-frustrated)', icon: 'frown' },
-	curious: { name: 'Curious', description: 'Hmm, interesting...', color: 'var(--mood-curious)', icon: 'circle-help' },
-	affectionate: { name: 'Affectionate', description: 'Feeling close to you', color: 'var(--mood-affectionate)', icon: 'heart' },
-	playful: { name: 'Playful', description: 'In a playful mood~', color: 'var(--mood-playful)', icon: 'smile' },
-	melancholy: { name: 'Melancholy', description: 'Feeling reflective...', color: 'var(--mood-melancholy)', icon: 'meh' },
-	flustered: { name: 'Flustered', description: 'W-what?!', color: 'var(--mood-frustrated)', icon: 'zap' },
-	neutral: { name: 'Neutral', description: 'Just normal', color: 'var(--mood-neutral)', icon: 'minus' }
+	happy: { name: m.app_state_mood_happy(), description: m.app_state_mood_happy_desc(), color: 'var(--mood-happy)', icon: 'smile' },
+	sad: { name: m.app_state_mood_sad(), description: m.app_state_mood_sad_desc(), color: 'var(--mood-sad)', icon: 'sad' },
+	excited: { name: m.app_state_mood_excited(), description: m.app_state_mood_excited_desc(), color: 'var(--mood-excited)', icon: 'sparkles' },
+	anxious: { name: m.app_state_mood_anxious(), description: m.app_state_mood_anxious_desc(), color: 'var(--mood-anxious)', icon: 'alert-circle' },
+	content: { name: m.app_state_mood_content(), description: m.app_state_mood_content_desc(), color: 'var(--mood-content)', icon: 'sun' },
+	frustrated: { name: m.app_state_mood_frustrated(), description: m.app_state_mood_frustrated_desc(), color: 'var(--mood-frustrated)', icon: 'frown' },
+	curious: { name: m.app_state_mood_curious(), description: m.app_state_mood_curious_desc(), color: 'var(--mood-curious)', icon: 'circle-help' },
+	affectionate: { name: m.app_state_mood_affectionate(), description: m.app_state_mood_affectionate_desc(), color: 'var(--mood-affectionate)', icon: 'heart' },
+	playful: { name: m.app_state_mood_playful(), description: m.app_state_mood_playful_desc(), color: 'var(--mood-playful)', icon: 'smile' },
+	melancholy: { name: m.app_state_mood_melancholy(), description: m.app_state_mood_melancholy_desc(), color: 'var(--mood-melancholy)', icon: 'meh' },
+	flustered: { name: m.app_state_mood_flustered(), description: m.app_state_mood_flustered_desc(), color: 'var(--mood-frustrated)', icon: 'zap' },
+	neutral: { name: m.app_state_mood_neutral(), description: m.app_state_mood_neutral_desc(), color: 'var(--mood-neutral)', icon: 'minus' }
 };
