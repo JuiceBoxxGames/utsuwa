@@ -1,13 +1,16 @@
 #!/usr/bin/env python3
 """
-omnivoice-proxy — Minimal OpenAI-compatible HTTP wrapper for k2-fsa/OmniVoice.
+omnivoice-proxy — Minimal OpenAI-compatible HTTP wrapper for OmniVoice on audio.cpp.
+
+The proxy keeps the HTTP surface the Utsuwa client expects and forwards
+synthesis to an audio.cpp `audiocpp_server` backend instead of loading PyTorch
+into this process.
 
 Start:
-  pip install -r tools/omnivoice/requirements.txt
-  python tools/omnivoice/omnivoice-proxy.py --port 8881
+  python tools/omnivoice/omnivoice-proxy.py --backend http://127.0.0.1:11441
 
 Endpoints:
-  GET    /health                     — 200 when ready, 503 during startup
+  GET    /health                     — 200 when the backend is ready
   GET    /v1/models                 — OpenAI-compatible model list
   GET    /v1/voices                 — Preset voice list and cloned voices
   POST   /v1/voices/initialize      — Pre-generate a persistent preset profile
@@ -16,18 +19,21 @@ Endpoints:
   POST   /v1/voices/clone           — Voice cloning (multipart)
   DELETE /v1/voices/clone/<id>      — Delete a cloned voice
   POST   /v1/audio/speech           — TTS with input, voice, speed, language
+
+Voice consistency works like the PyTorch proxy: for each
+(voice, instructions, language) a reference WAV is generated once through the
+backend's voice design (deterministic seed) and reused as `voice_ref`. Clones
+reuse the uploaded reference WAV directly.
 """
 
 from __future__ import annotations
 
 import argparse
 import asyncio
-import hashlib
-import io
+import hmac
 import json
 import logging
 import os
-import re
 import shutil
 import subprocess
 import tempfile
@@ -36,14 +42,19 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
-import numpy as np
-import soundfile as sf
-import torch
+import httpx
 import uvicorn
 from fastapi import Depends, FastAPI, File, Form, Header, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, Response
-from omnivoice import OmniVoice, VoiceClonePrompt
+
+from omnivoice_mapping import (
+    build_speech_payload,
+    deterministic_seed,
+    is_valid_voice_id,
+    profile_key,
+    sanitize_instructions,
+)
 
 logger = logging.getLogger("omnivoice-proxy")
 
@@ -65,18 +76,38 @@ PRESETS: list[dict[str, str]] = [
 
 _PRESET_MAP: dict[str, str] = {p["id"]: p["description"] for p in PRESETS}
 
-_model: OmniVoice | None = None
+_client: httpx.AsyncClient | None = None
 _semaphore: asyncio.Semaphore | None = None
 _app_started = False
 _voices_dir: Path | None = None
 
 # Locks to prevent concurrent profile generation for the same key.
-_profile_locks: dict[str, asyncio.Lock] = {}
+_profile_locks: dict[str, tuple[asyncio.Lock, int]] = {}
+
+
+@asynccontextmanager
+async def _profile_lock(key: str):
+    """Serialize profile creation per key and drop the entry when idle."""
+    lock, waiters = _profile_locks.get(key, (asyncio.Lock(), 0))
+    _profile_locks[key] = (lock, waiters + 1)
+    try:
+        async with lock:
+            yield
+    finally:
+        lock, waiters = _profile_locks[key]
+        if waiters <= 1:
+            _profile_locks.pop(key, None)
+        else:
+            _profile_locks[key] = (lock, waiters - 1)
 
 # Path to the request audit log. Each line is JSON with timestamp, parameters
 # and the input text as received by /v1/audio/speech. Off by default: the log
 # contains full chat text. Opt in with OMNIVOICE_REQUEST_LOG=/path/to/file.
 REQUEST_LOG_PATH = os.environ.get("OMNIVOICE_REQUEST_LOG", "")
+
+# Uploaded reference audio is normalized to WAV; keep a bounded working set.
+MAX_UPLOAD_BYTES = 25 * 1024 * 1024
+MAX_REFERENCE_TEXT = 10_000
 
 # Text used to generate the initial reference audio for a preset profile.
 # Long enough to produce ~6 seconds of speech for a stable speaker embedding.
@@ -110,7 +141,7 @@ def _verify_token(authorization: str | None = Header(None)) -> None:
     if not authorization:
         raise HTTPException(status_code=401, detail="Missing Authorization header")
     scheme, _, provided = authorization.partition(" ")
-    if scheme.lower() != "bearer" or provided != token:
+    if scheme.lower() != "bearer" or not hmac.compare_digest(provided, token):
         raise HTTPException(status_code=403, detail="Invalid authorization token")
 
 
@@ -141,6 +172,18 @@ def _get_voice_dir() -> Path:
     return _voices_dir or Path.home() / ".omnivoice-proxy" / "voices"
 
 
+def _clone_paths(clone_id: str) -> tuple[Path, Path]:
+    """Resolve a clone id to its WAV/TXT files without leaving the voices dir."""
+    if not is_valid_voice_id(clone_id):
+        raise HTTPException(status_code=400, detail="Invalid clone id")
+    base = _get_voice_dir().resolve()
+    wav_path = (base / f"{clone_id}.wav").resolve()
+    txt_path = (base / f"{clone_id}.txt").resolve()
+    if not wav_path.is_relative_to(base) or not txt_path.is_relative_to(base):
+        raise HTTPException(status_code=400, detail="Invalid clone id")
+    return wav_path, txt_path
+
+
 def _get_profiles_dir() -> Path:
     """Directory for auto-generated persistent preset profiles."""
     d = _get_voice_dir() / "profiles"
@@ -148,130 +191,114 @@ def _get_profiles_dir() -> Path:
     return d
 
 
-def _profile_key(voice: str, instructions: str, language: str) -> str:
-    """Build a stable filesystem-safe key for a preset profile.
-
-    The key includes language because cross-lingual prompts produce accented
-    speech. Each language gets its own native-sounding reference prompt.
-    """
-    norm_instr = ", ".join(sorted(p.strip() for p in instructions.lower().split(",")))
-    raw = f"{voice}|{norm_instr}|{language.lower()}"
-    short_hash = hashlib.sha256(raw.encode()).hexdigest()[:12]
-    # voice and language come from the request body; allowlist them so the key
-    # can never contain path separators. Uniqueness lives in the hash.
-    safe_voice = re.sub(r"[^A-Za-z0-9_-]", "_", voice)[:20]
-    safe_lang = re.sub(r"[^A-Za-z0-9_-]", "_", language or "auto")[:10]
-    return f"{safe_voice}_{safe_lang}_{short_hash}"
-
-
-def _profile_path(voice: str, instructions: str, language: str) -> Path:
-    key = _profile_key(voice, instructions, language)
-    return _get_profiles_dir() / f"{key}.pt"
-
-
-def _sanitize_instructions(instructions: Any) -> str:
-    """Normalize user-supplied design instructions for profile keys and TTS.
-
-    Keeps printable characters, collapses whitespace, and limits length. This
-    prevents odd characters from disturbing the profile-key hash or the
-    downstream prompt.
-    """
-    if not isinstance(instructions, str):
-        return ""
-    cleaned = "".join(ch for ch in instructions if ch.isprintable())
-    cleaned = " ".join(cleaned.split())
-    return cleaned[:200]
-
-
-async def _get_or_create_profile(
-    voice: str, instructions: str, language: str
-) -> VoiceClonePrompt | None:
-    """Load an existing preset profile or create one on-demand.
-
-    Returns the VoiceClonePrompt or None if generation fails.
-    Generation is serialized per profile key to avoid duplicate work.
-    """
-    assert _model is not None
-    loop = asyncio.get_running_loop()
-    path = _profile_path(voice, instructions, language)
-
-    # Fast path: profile already exists
-    if path.exists():
-        return await loop.run_in_executor(None, VoiceClonePrompt.load, str(path))
-
-    # Serialize concurrent requests for the same profile
-    key = _profile_key(voice, instructions, language)
-    if key not in _profile_locks:
-        _profile_locks[key] = asyncio.Lock()
-
-    async with _profile_locks[key]:
-        # Re-check after acquiring lock (another request may have created it)
-        if path.exists():
-            return await loop.run_in_executor(None, VoiceClonePrompt.load, str(path))
-
-        logger.info("Generating persistent profile: voice=%r lang=%r instructions=%r", voice, language, instructions)
-
-        seed_text = _PROFILE_SEED_TEXTS.get(language.lower()[:2], _PROFILE_SEED_DEFAULT)
-
-        try:
-            # Generate reference audio using the design instructions.
-            # Use more diffusion steps for higher quality reference.
-            ref_audio = await loop.run_in_executor(
-                None,
-                lambda: _model.generate(
-                    seed_text,
-                    instruct=instructions,
-                    language=language or None,
-                    num_step=32,
-                ),
-            )
-
-            # Create a VoiceClonePrompt from the generated reference
-            ref_wav = ref_audio[0]  # numpy array, 24kHz
-            if ref_wav.shape[-1] < 24000:  # less than 1 second — unusable
-                raise ValueError(f"Generated reference too short: {ref_wav.shape[-1]} samples")
-
-            ref_tensor = torch.from_numpy(ref_wav).unsqueeze(0)  # (1, T)
-            prompt = await loop.run_in_executor(
-                None,
-                lambda: _model.create_voice_clone_prompt(
-                    ref_audio=(ref_tensor, 24000),
-                    ref_text=seed_text,
-                    preprocess_prompt=True,
-                ),
-            )
-
-            # Save atomically (write to temp, then move into place).
-            # shutil.move handles cross-filesystem installs where Path.rename
-            # would raise an OSError.
-            tmp_path = path.with_suffix(".tmp")
-            await loop.run_in_executor(None, prompt.save, str(tmp_path))
-            shutil.move(str(tmp_path), str(path))
-
-            # Remove stale error marker if present
-            err_path = path.with_suffix(".error")
-            if err_path.exists():
-                err_path.unlink()
-
-            logger.info("Profile saved: %s", path.name)
-            return prompt
-
-        except Exception as e:
-            logger.error("Failed to generate profile for %s: %s", key, e)
-            # Write error marker so we don't retry every request
-            try:
-                path.with_suffix(".error").write_text(str(e), encoding="utf-8")
-            except OSError:
-                pass
-            return None
+def _profile_paths(key: str) -> tuple[Path, Path]:
+    d = _get_profiles_dir()
+    return d / f"{key}.wav", d / f"{key}.txt"
 
 
 def _list_clones() -> list[str]:
     d = _get_voice_dir()
     if not d.exists():
         return []
-    # Only list direct .pt files (not profiles subdirectory)
-    return sorted(p.stem for p in d.glob("*.pt"))
+    # Only list direct .wav files (not the profiles subdirectory).
+    return sorted(p.stem for p in d.glob("*.wav"))
+
+
+async def _post_speech(payload: dict[str, Any]) -> bytes:
+    """POST a synthesis request to the audio.cpp backend and return WAV bytes."""
+    assert _client is not None
+    assert _semaphore is not None
+    async with _semaphore:
+        try:
+            response = await _client.post(
+                f"{app.state.cfg.backend}/v1/audio/speech",
+                content=json.dumps(payload).encode(),
+                headers={"Content-Type": "application/json"},
+                timeout=float(getattr(app.state.cfg, "backend_timeout", 300.0)),
+            )
+        except httpx.HTTPError as e:
+            logger.warning("backend request failed: %s", e)
+            raise HTTPException(status_code=502, detail="The speech backend is unavailable") from None
+    if response.status_code != 200:
+        logger.warning(
+            "backend returned %d (%d bytes)", response.status_code, len(response.content)
+        )
+        raise HTTPException(status_code=502, detail="The speech backend failed")
+    if not response.content:
+        raise HTTPException(status_code=502, detail="The speech backend returned no audio")
+    return response.content
+
+
+async def _get_or_create_profile(
+    voice: str, instructions: str, language: str
+) -> tuple[bytes, str] | None:
+    """Load an existing preset profile or create one on-demand.
+
+    Returns the reference WAV bytes and its transcript, or None if generation
+    fails. Generation is serialized per profile key to avoid duplicate work.
+    """
+    key = profile_key(voice, instructions, language)
+    wav_path, txt_path = _profile_paths(key)
+
+    # Fast path: profile already exists.
+    if wav_path.exists() and txt_path.exists():
+        return wav_path.read_bytes(), txt_path.read_text(encoding="utf-8")
+
+    async with _profile_lock(key):
+        # Re-check after acquiring the lock (another request may have created it).
+        if wav_path.exists() and txt_path.exists():
+            return wav_path.read_bytes(), txt_path.read_text(encoding="utf-8")
+
+        logger.info("Generating persistent profile: voice=%r lang=%r instructions=%r", voice, language, instructions)
+
+        seed_text = _PROFILE_SEED_TEXTS.get(language.lower()[:2], _PROFILE_SEED_DEFAULT)
+        payload = {
+            "model": app.state.cfg.model_id,
+            "input": seed_text,
+            "response_format": "wav",
+            "language": language or "en",
+            "seed": deterministic_seed(key),
+            "options": {"instruction": instructions, "num_inference_steps": 32},
+        }
+
+        try:
+            wav = await _post_speech(payload)
+            # A WAV header alone is ~44 bytes; less than 4 KiB is unusable.
+            if len(wav) < 4096:
+                raise ValueError(f"Generated reference too short: {len(wav)} bytes")
+
+            # Save atomically (write to temp, then move into place). The
+            # temporary names keep the original suffix so wav and txt cannot
+            # collide on the same stem.
+            tmp_wav = wav_path.parent / f"{wav_path.name}.tmp"
+            tmp_txt = txt_path.parent / f"{txt_path.name}.tmp"
+            tmp_wav.write_bytes(wav)
+            tmp_txt.write_text(seed_text, encoding="utf-8")
+            shutil.move(str(tmp_wav), str(wav_path))
+            shutil.move(str(tmp_txt), str(txt_path))
+
+            # Remove stale error marker if present.
+            err_path = wav_path.with_suffix(".error")
+            if err_path.exists():
+                err_path.unlink()
+
+            logger.info("Profile saved: %s", wav_path.name)
+            return wav, seed_text
+
+        except HTTPException as e:
+            logger.error("Failed to generate profile for %s: %s", key, e.detail)
+            try:
+                wav_path.with_suffix(".error").write_text(str(e.detail), encoding="utf-8")
+            except OSError:
+                pass
+            return None
+        except Exception as e:
+            logger.error("Failed to generate profile for %s: %s", key, e)
+            try:
+                wav_path.with_suffix(".error").write_text(str(e), encoding="utf-8")
+            except OSError:
+                pass
+            return None
 
 
 async def _generate(
@@ -288,109 +315,93 @@ async def _generate(
     duration: float | None = None,
     guidance_scale: float | None = None,
 ) -> bytes:
-    """Run OmniVoice TTS and return WAV bytes (24 kHz, float32)."""
-    assert _model is not None
+    """Resolve the voice and return WAV bytes from the audio.cpp backend."""
+    assert _client is not None
     assert _semaphore is not None
 
-    loop = asyncio.get_running_loop()
+    voice_ref: bytes | None = None
+    reference_text = ""
+    instruction = ""
 
-    async with _semaphore:
-        kw: dict[str, Any] = {"language": language or "en"}
-        if speed != 1.0:
-            kw["speed"] = speed
-        if num_step is not None:
-            kw["num_step"] = num_step
-        if position_temperature is not None:
-            kw["position_temperature"] = position_temperature
-        if class_temperature is not None:
-            kw["class_temperature"] = class_temperature
-        if postprocess_output is not None:
-            kw["postprocess_output"] = postprocess_output
-        if duration is not None:
-            kw["duration"] = duration
-        if guidance_scale is not None:
-            kw["guidance_scale"] = float(guidance_scale)
+    if voice.startswith("clone:"):
+        clone_id = voice.replace("clone:", "", 1)
+        wav_path, txt_path = _clone_paths(clone_id)
+        if not wav_path.exists():
+            raise HTTPException(status_code=404, detail=f"Clone '{clone_id}' not found")
+        voice_ref = wav_path.read_bytes()
+        reference_text = txt_path.read_text(encoding="utf-8") if txt_path.exists() else ""
+    elif voice in _PRESET_MAP or instructions:
+        # Resolve the effective design instructions.
+        effective_instructions = instructions or _PRESET_MAP.get(voice, "")
+        effective_language = language or "en"
 
-        if voice.startswith("clone:"):
-            clone_id = voice.replace("clone:", "", 1)
-            prompt_file = _get_voice_dir() / f"{clone_id}.pt"
-            if not prompt_file.exists():
-                raise HTTPException(status_code=404, detail=f"Clone '{clone_id}' not found")
-            prompt = await loop.run_in_executor(None, VoiceClonePrompt.load, str(prompt_file))
-            kw["voice_clone_prompt"] = prompt
-        elif voice in _PRESET_MAP or instructions:
-            # Resolve the effective design instructions
-            effective_instructions = instructions or _PRESET_MAP.get(voice, "")
-            effective_language = language or "en"
-
-            # Try to use a persistent profile for voice consistency
-            profile = await _get_or_create_profile(voice or "custom", effective_instructions, effective_language)
-            if profile is not None:
-                kw["voice_clone_prompt"] = profile
-            else:
-                # Fallback: use instruct directly (inconsistent but functional)
-                kw["instruct"] = effective_instructions
-                logger.warning("Using instruct fallback (no persistent profile) for voice=%r", voice)
-
-        # Default to low temperatures for voice consistency when using profiles
-        if "voice_clone_prompt" in kw:
-            if "position_temperature" not in kw:
-                kw["position_temperature"] = 1.0
-            if "class_temperature" not in kw:
-                kw["class_temperature"] = 0.2
-
-        logger.info(
-            "synthesize: text=%r voice=%r language=%r speed=%s num_step=%s pos_temp=%s class_temp=%s",
-            text[:80],
-            voice,
-            language,
-            speed,
-            num_step,
-            position_temperature,
-            class_temperature,
+        # Try to use a persistent profile for voice consistency.
+        profile = await _get_or_create_profile(
+            voice or "custom", effective_instructions, effective_language
         )
-        # The diffusion model occasionally returns (near-)empty audio for very
-        # short inputs (single words or short phrases). Retry a few times so
-        # the word is actually spoken instead of being dropped silently.
-        # Minimum of ~100 ms of audio at 24 kHz: shorter results are garbage.
-        audio = None
-        for attempt in range(3):
-            result = await loop.run_in_executor(None, lambda: _model.generate(text, **kw))
-            if len(result[0]) >= 2400:
-                audio = result
-                break
-            logger.warning(
-                "Near-empty synthesis result (attempt %d/3, %d samples) for text=%r",
-                attempt + 1,
-                len(result[0]),
-                text[:80],
-            )
-        if audio is None:
-            audio = result
+        if profile is not None:
+            voice_ref, reference_text = profile
+        else:
+            # Fallback: let the backend design a voice inline. Less consistent,
+            # but the request still produces speech.
+            instruction = effective_instructions
+            logger.warning("Using instruction fallback (no persistent profile) for voice=%r", voice)
 
-    buf = io.BytesIO()
-    sf.write(buf, audio[0], 24000, format="WAV", subtype="FLOAT")
-    return buf.getvalue()
+    payload = build_speech_payload(
+        model_id=app.state.cfg.model_id,
+        text=text,
+        language=language,
+        voice_ref=voice_ref,
+        reference_text=reference_text,
+        instruction=instruction,
+        speed=speed,
+        num_step=num_step,
+        position_temperature=position_temperature,
+        class_temperature=class_temperature,
+        duration=duration,
+        guidance_scale=guidance_scale,
+        postprocess_output=postprocess_output,
+    )
+
+    logger.info(
+        "synthesize: chars=%d voice=%r language=%r speed=%s num_step=%s pos_temp=%s class_temp=%s",
+        len(text),
+        voice,
+        language,
+        speed,
+        num_step,
+        position_temperature,
+        class_temperature,
+    )
+
+    # The model occasionally returns (near-)empty audio for very short inputs.
+    # Retry a few times so a single word is actually spoken.
+    wav = b""
+    for attempt in range(3):
+        wav = await _post_speech(payload)
+        if len(wav) >= 4096:
+            break
+        logger.warning(
+            "Near-empty synthesis result (attempt %d/3, %d bytes, %d chars)",
+            attempt + 1,
+            len(wav),
+            len(text),
+        )
+    return wav
 
 
 @asynccontextmanager
 async def _lifespan(app: FastAPI):
-    global _app_started, _model, _semaphore
+    global _app_started, _client
     cfg = app.state.cfg
-    logger.info("Loading OmniVoice model (%s) on %s ...", cfg.model_id, cfg.device)
-    _model = OmniVoice.from_pretrained(
-        cfg.model_id,
-        device_map=cfg.device,
-        dtype=torch.float16,
-        load_asr=False,
-    )
-    _semaphore = asyncio.Semaphore(cfg.max_concurrent)
+    _client = httpx.AsyncClient()
     _app_started = True
-    logger.info("Ready.")
+    logger.info("Forwarding to audio.cpp backend at %s", cfg.backend)
     yield
     _app_started = False
-    _model = None
-    _semaphore = None
+    if _client is not None:
+        await _client.aclose()
+    _client = None
 
 
 app = FastAPI(title="omnivoice-proxy", lifespan=_lifespan)
@@ -404,25 +415,36 @@ app.add_middleware(
 )
 
 
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"detail": exc.detail},
+        headers={"Access-Control-Allow-Origin": "*"},
+    )
+
+
 @app.exception_handler(Exception)
 async def generic_exception_handler(request: Request, exc: Exception):
-    status = 500
-    detail = str(exc)
-    if isinstance(exc, HTTPException):
-        status = exc.status_code
-        detail = exc.detail
+    logger.exception("unhandled proxy error", exc_info=exc)
     return JSONResponse(
-        status_code=status,
-        content={"error": detail},
+        status_code=500,
+        content={"detail": "Internal proxy error"},
         headers={"Access-Control-Allow-Origin": "*"},
     )
 
 
 @app.get("/health")
 async def health():
-    if _app_started:
-        return {"status": "ok"}
-    raise HTTPException(status_code=503, detail="Model is loading")
+    if not _app_started or _client is None:
+        raise HTTPException(status_code=503, detail="Proxy is starting")
+    try:
+        response = await _client.get(f"{app.state.cfg.backend}/health", timeout=5.0)
+    except httpx.HTTPError:
+        raise HTTPException(status_code=503, detail="Backend not ready") from None
+    if response.status_code != 200:
+        raise HTTPException(status_code=503, detail="Backend not ready")
+    return {"status": "ok"}
 
 
 @app.get("/v1/models", dependencies=[Depends(_verify_token)])
@@ -450,7 +472,7 @@ async def initialize_voice(request: Request):
     """
     body = await request.json()
     voice = body.get("voice", "")
-    instructions = _sanitize_instructions(body.get("instructions", ""))
+    instructions = sanitize_instructions(body.get("instructions", ""))
     language = body.get("language", "en")
 
     if not voice and not instructions:
@@ -460,28 +482,22 @@ async def initialize_voice(request: Request):
     if not effective_instructions:
         raise HTTPException(status_code=400, detail=f"Unknown voice '{voice}' and no instructions provided")
 
-    # Take the synthesis semaphore: profile generation is a full GPU job and
-    # must not run concurrently with /v1/audio/speech.
-    assert _semaphore is not None
-    async with _semaphore:
-        profile = await _get_or_create_profile(voice or "custom", effective_instructions, language)
+    profile = await _get_or_create_profile(voice or "custom", effective_instructions, language)
     status = "ready" if profile is not None else "error"
-    key = _profile_key(voice or "custom", effective_instructions, language)
+    key = profile_key(voice or "custom", effective_instructions, language)
     return {"status": status, "profile_key": key}
 
 
 @app.delete("/v1/voices/profile/{profile_key}", dependencies=[Depends(_verify_token)])
 async def delete_profile(profile_key: str):
     """Delete a persistent preset profile to force regeneration."""
-    profiles_dir = _get_profiles_dir()
-    path = profiles_dir / f"{profile_key}.pt"
-    if not path.exists():
+    wav_path, txt_path = _profile_paths(profile_key)
+    if not wav_path.exists() and not txt_path.exists():
         raise HTTPException(status_code=404, detail=f"Profile '{profile_key}' not found")
-    path.unlink()
-    # Also remove error marker if present
-    err = path.with_suffix(".error")
-    if err.exists():
-        err.unlink()
+    wav_path.unlink(missing_ok=True)
+    txt_path.unlink(missing_ok=True)
+    err = wav_path.with_suffix(".error")
+    err.unlink(missing_ok=True)
     return {"deleted": profile_key}
 
 
@@ -494,7 +510,7 @@ async def reset_profile(request: Request):
     """
     body = await request.json()
     voice = body.get("voice", "")
-    instructions = _sanitize_instructions(body.get("instructions", ""))
+    instructions = sanitize_instructions(body.get("instructions", ""))
     language = body.get("language", "en")
 
     if not voice and not instructions:
@@ -505,35 +521,32 @@ async def reset_profile(request: Request):
         raise HTTPException(status_code=400, detail=f"Unknown voice '{voice}' and no instructions provided")
 
     # Back up the existing profile so we can roll back if regeneration fails.
-    key = _profile_key(voice or "custom", effective_instructions, language)
-    profiles_dir = _get_profiles_dir()
-    path = profiles_dir / f"{key}.pt"
-    backup = path.with_suffix(".bak")
-    had_existing = path.exists()
+    key = profile_key(voice or "custom", effective_instructions, language)
+    wav_path, txt_path = _profile_paths(key)
+    backup_wav = wav_path.parent / f"{wav_path.name}.bak"
+    backup_txt = txt_path.parent / f"{txt_path.name}.bak"
+    had_existing = wav_path.exists() and txt_path.exists()
     if had_existing:
-        shutil.copy2(str(path), str(backup))
-        path.unlink()
-    err = path.with_suffix(".error")
-    had_error_marker = err.exists()
-    if had_error_marker:
-        err.unlink()
+        shutil.copy2(str(wav_path), str(backup_wav))
+        shutil.copy2(str(txt_path), str(backup_txt))
+    wav_path.unlink(missing_ok=True)
+    txt_path.unlink(missing_ok=True)
+    err = wav_path.with_suffix(".error")
+    err.unlink(missing_ok=True)
 
-    # Regenerate under the synthesis semaphore (a full GPU job, same as
-    # initialize). _get_or_create_profile reports failure by returning None
-    # (it catches internally), so roll back on None, not on exception.
-    assert _semaphore is not None
-    async with _semaphore:
-        profile = await _get_or_create_profile(voice or "custom", effective_instructions, language)
+    profile = await _get_or_create_profile(voice or "custom", effective_instructions, language)
     if profile is None:
-        # Restore the previous profile so the voice keeps working, and drop
-        # the error marker the failed attempt just wrote.
-        if had_existing and backup.exists():
-            shutil.move(str(backup), str(path))
+        # Restore the previous profile so the voice keeps working.
+        if had_existing and backup_wav.exists() and backup_txt.exists():
+            shutil.move(str(backup_wav), str(wav_path))
+            shutil.move(str(backup_txt), str(txt_path))
             err.unlink(missing_ok=True)
+        backup_wav.unlink(missing_ok=True)
+        backup_txt.unlink(missing_ok=True)
         return {"status": "error", "profile_key": key}
 
-    if backup.exists():
-        backup.unlink()
+    backup_wav.unlink(missing_ok=True)
+    backup_txt.unlink(missing_ok=True)
     return {"status": "ready", "profile_key": key}
 
 
@@ -543,22 +556,26 @@ async def clone_voice(
     voice_id: str = Form(...),
     ref_text: str = Form(""),
 ):
-    if not voice_id or not voice_id.replace("-", "").replace("_", "").isalnum():
+    if not is_valid_voice_id(voice_id):
         raise HTTPException(status_code=400, detail="voice_id must be alphanumeric (dashes/underscores allowed)")
 
-    loop = asyncio.get_running_loop()
     _get_voice_dir().mkdir(parents=True, exist_ok=True)
 
+    if len(ref_text) > MAX_REFERENCE_TEXT:
+        raise HTTPException(status_code=400, detail="Reference text is too long")
+
     suffix = Path(ref_audio.filename or "audio.wav").suffix or ".wav"
-    file_bytes = await ref_audio.read()
+    file_bytes = await ref_audio.read(MAX_UPLOAD_BYTES + 1)
     if not file_bytes:
         raise HTTPException(status_code=400, detail="Uploaded audio file is empty")
+    if len(file_bytes) > MAX_UPLOAD_BYTES:
+        raise HTTPException(status_code=413, detail="Uploaded audio file is too large")
 
     with tempfile.NamedTemporaryFile(suffix=suffix, delete=False) as tmp:
         tmp.write(file_bytes)
         tmp_path = tmp.name
 
-    # Normalize to a clean 24 kHz mono WAV that OmniVoice can ingest.
+    # Normalize to a clean 24 kHz mono WAV that the backend can ingest.
     # This also repairs files with broken headers or non-PCM content.
     normalized_path = tmp_path + ".normalized.wav"
     try:
@@ -579,25 +596,15 @@ async def clone_voice(
             )
         except subprocess.CalledProcessError as e:
             logger.error("ffmpeg normalization failed: %s", e.stderr)
-            raise HTTPException(status_code=400, detail=f"Could not normalize audio: {e.stderr}") from None
+            raise HTTPException(
+                status_code=400, detail="Could not normalize the uploaded audio"
+            ) from None
 
-        try:
-            info = sf.info(normalized_path)
-            if info.duration <= 0:
-                raise HTTPException(status_code=400, detail="Normalized audio has zero duration")
-        except Exception as e:
-            logger.warning("Could not inspect clone audio: %s", e)
+        if Path(normalized_path).stat().st_size < 4096:
+            raise HTTPException(status_code=400, detail="Normalized audio too short")
 
-        prompt = await loop.run_in_executor(
-            None,
-            lambda: _model.create_voice_clone_prompt(
-                ref_audio=normalized_path,
-                ref_text=ref_text or None,
-                preprocess_prompt=False,
-            ),
-        )
-        out_path = _get_voice_dir() / f"{voice_id}.pt"
-        await loop.run_in_executor(None, prompt.save, str(out_path))
+        shutil.move(normalized_path, str(_get_voice_dir() / f"{voice_id}.wav"))
+        (_get_voice_dir() / f"{voice_id}.txt").write_text(ref_text or "", encoding="utf-8")
     finally:
         for p in (tmp_path, normalized_path):
             try:
@@ -610,30 +617,49 @@ async def clone_voice(
 
 @app.delete("/v1/voices/clone/{clone_id}", dependencies=[Depends(_verify_token)])
 async def delete_clone(clone_id: str):
-    path = _get_voice_dir() / f"{clone_id}.pt"
-    if not path.exists():
+    wav_path, txt_path = _clone_paths(clone_id)
+    if not wav_path.exists() and not txt_path.exists():
         raise HTTPException(status_code=404, detail=f"Clone '{clone_id}' not found")
-    path.unlink()
+    wav_path.unlink(missing_ok=True)
+    txt_path.unlink(missing_ok=True)
     return {"deleted": clone_id}
+
+
+def _optional_number(body: dict[str, Any], key: str, caster: Any):
+    value = body.get(key)
+    if value is None:
+        return None
+    try:
+        return caster(value)
+    except (TypeError, ValueError):
+        raise HTTPException(status_code=400, detail=f"'{key}' must be a number") from None
 
 
 @app.post("/v1/audio/speech", dependencies=[Depends(_verify_token)])
 async def speech(request: Request):
-    body = await request.json()
+    try:
+        body = await request.json()
+    except ValueError:
+        raise HTTPException(status_code=400, detail="Request body must be valid JSON") from None
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="Request body must be a JSON object")
+
     text = body.get("input", "")
-    if not text:
+    if not isinstance(text, str) or not text.strip():
         raise HTTPException(status_code=400, detail="'input' is required")
 
     voice = body.get("voice", "")
-    instructions = body.get("instructions", "")
+    if not isinstance(voice, str):
+        raise HTTPException(status_code=400, detail="'voice' must be a string")
+    instructions = sanitize_instructions(body.get("instructions", ""))
     language = body.get("language", "en")
-    speed = float(body.get("speed", 1.0))
-    num_step = body.get("num_step")
-    position_temperature = body.get("position_temperature")
-    class_temperature = body.get("class_temperature")
+    if not isinstance(language, str):
+        raise HTTPException(status_code=400, detail="'language' must be a string")
+    speed_default = body.get("speed")
+    speed = 1.0 if speed_default is None else _optional_number(body, "speed", float)
     postprocess_output = body.get("postprocess_output")
-    duration = body.get("duration")
-    guidance_scale = body.get("guidance_scale")
+    if postprocess_output is not None and not isinstance(postprocess_output, bool):
+        raise HTTPException(status_code=400, detail="'postprocess_output' must be a boolean")
 
     log_speech_request(body)
 
@@ -643,12 +669,12 @@ async def speech(request: Request):
         instructions=instructions,
         language=language,
         speed=speed,
-        num_step=int(num_step) if num_step is not None else None,
-        position_temperature=float(position_temperature) if position_temperature is not None else None,
-        class_temperature=float(class_temperature) if class_temperature is not None else None,
+        num_step=_optional_number(body, "num_step", int),
+        position_temperature=_optional_number(body, "position_temperature", float),
+        class_temperature=_optional_number(body, "class_temperature", float),
         postprocess_output=postprocess_output,
-        duration=float(duration) if duration is not None else None,
-        guidance_scale=float(guidance_scale) if guidance_scale is not None else None,
+        duration=_optional_number(body, "duration", float),
+        guidance_scale=_optional_number(body, "guidance_scale", float),
     )
     return Response(content=wav, media_type="audio/wav")
 
@@ -657,10 +683,20 @@ def _parse_args():
     p = argparse.ArgumentParser(description="omnivoice-proxy")
     p.add_argument("--host", default="127.0.0.1", help="Host to bind to (default: 127.0.0.1)")
     p.add_argument("--port", type=int, default=8881)
-    p.add_argument("--device", default="cpu", choices=["cpu", "cuda", "auto"])
-    p.add_argument("--model-id", default="k2-fsa/OmniVoice")
-    p.add_argument("--max-concurrent", type=int, default=1, help="Max concurrent synthesis requests")
-    p.add_argument("--voices-dir", default=None, help="Directory for cloned voice profiles and persistent preset profiles")
+    p.add_argument(
+        "--backend",
+        default=os.environ.get("OMNIVOICE_BACKEND") or "http://127.0.0.1:11441",
+        help="audio.cpp server base URL (env: OMNIVOICE_BACKEND)",
+    )
+    p.add_argument("--model-id", default="omnivoice", help="audio.cpp model id to call")
+    p.add_argument("--max-concurrent", type=int, default=1, help="Max concurrent backend requests")
+    p.add_argument(
+        "--backend-timeout",
+        type=float,
+        default=float(os.environ.get("OMNIVOICE_BACKEND_TIMEOUT") or 300.0),
+        help="Per-request backend timeout in seconds (env: OMNIVOICE_BACKEND_TIMEOUT)",
+    )
+    p.add_argument("--voices-dir", default=None, help="Directory for cloned voices and persistent preset profiles")
     p.add_argument(
         "--auth-token",
         default=os.environ.get("OMNIVOICE_AUTH_TOKEN") or None,
@@ -673,9 +709,25 @@ def main():
     args = _parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s [%(levelname)s] %(name)s: %(message)s")
 
-    global _voices_dir
+    global _voices_dir, _semaphore
     if args.voices_dir:
         _voices_dir = Path(args.voices_dir)
+    _semaphore = asyncio.Semaphore(args.max_concurrent)
+
+    voices = _get_voice_dir()
+    try:
+        voices.mkdir(parents=True, exist_ok=True)
+        probe = voices / ".write-probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+    except OSError as e:
+        logger.warning(
+            "voices directory %s is not writable (uid=%s): %s; clone uploads and "
+            "profile generation will fail until the directory is writable",
+            voices,
+            os.getuid(),
+            e,
+        )
 
     app.state.cfg = args
     uvicorn.run(app, host=args.host, port=args.port, log_level="info")

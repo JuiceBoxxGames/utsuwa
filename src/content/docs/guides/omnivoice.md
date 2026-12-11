@@ -10,30 +10,81 @@ description: Run the OmniVoice text-to-speech model locally for a fully offline,
 ## What you need
 
 - **Docker** and Docker Compose (or a compatible container runtime) installed on your machine.
-- Linux is recommended; the proxy is built and tested there.
-- An NVIDIA GPU with CUDA 12 for fast inference, or a modern CPU for slower CPU inference.
-- `nvidia-container-toolkit` if you want GPU acceleration inside the container.
-- Internet access on first start to download the `k2-fsa/OmniVoice` model from HuggingFace.
+- Linux is recommended; the image is built and tested there.
+- **GPU path:** an NVIDIA GPU with a CUDA 12 capable driver and `nvidia-container-toolkit`.
+- **CPU path:** no GPU and no toolkit are needed; synthesis is slower.
+- **Disk:** about 1.4 GB for the GGUF model, plus the base image (CUDA images are large).
+- **Network:** only while building the image and for the one-time model download.
 
-OmniVoice can also be installed and run outside of Docker with Python 3.11 and its native dependencies. This guide focuses on the Docker path because it is the easiest way to get a reproducible environment.
+## Why audio.cpp
+
+The proxy runs the OmniVoice model through [audio.cpp](https://github.com/0xshug0/audio.cpp)
+(ggml/C++, Q8 GGUF) instead of loading PyTorch. Example measurements on a
+12 GB GPU with the same German text, against the earlier PyTorch proxy (your
+numbers will vary):
+
+| Metric | PyTorch proxy | audio.cpp |
+|---|---|---|
+| VRAM idle | 4914 MiB | **1332 MiB** |
+| VRAM under load | 4914 MiB | **1804 MiB** |
+| Real-time factor (warm) | 0.35–0.59 | **0.19** |
+| Backend first audio (SSE) | 1.78–4.67 s | **0.54–0.86 s** |
+
+That frees roughly 3 to 3.5 GB of VRAM for the language model on the same GPU,
+and the container no longer ships PyTorch or Python model weights. The HTTP
+surface and ports are unchanged.
+
+The proxy returns 24 kHz mono 16-bit WAV. Utsuwa requests a complete clip per
+speech segment, so the SSE figure is a backend benchmark, not an app-level
+streaming promise.
+
+Trade-offs: voice clones must be provided as reference audio (PyTorch `.pt`
+profiles cannot be read), and the GPU path is NVIDIA/CUDA; there is no ROCm
+build. The example builds on the community
+[`0xshug0/audio.cpp`](https://github.com/0xshug0/audio.cpp) image, pinned by
+digest in the Dockerfile; check its license and the GGUF model license before
+redistributing either.
 
 ## Start the proxy
 
-The proxy code lives in `tools/omnivoice` and includes a ready-to-use Docker Compose file:
+The proxy lives in `tools/omnivoice` and includes a ready-to-use Docker Compose
+file. Put the model in place once:
+
+```bash
+mkdir -p tools/omnivoice/models/OmniVoice-GGUF tools/omnivoice/voices
+# Download omnivoice-q8_0.gguf from the audio.cpp GGUF collection, for example
+# https://huggingface.co/audio-cpp/audio.cpp-gguf
+# and place it at:
+#   tools/omnivoice/models/OmniVoice-GGUF/omnivoice-q8_0.gguf
+```
+
+The container runs as UID 1000 (`ubuntu`). Make the bind-mounted voices
+directory writable for that user, otherwise clone uploads and profile
+generation fail:
+
+```bash
+sudo chown -R 1000:1000 tools/omnivoice/voices
+```
+
+Then build and start:
 
 ```bash
 cd tools/omnivoice
-docker compose up -d
+docker compose up -d --build
 ```
 
-The first start downloads the model from HuggingFace, which can take several minutes depending on your connection. Wait until the health endpoint returns `ok`:
+The first build installs the small Python facade on top of the audio.cpp image;
+starting the container then loads the GGUF model. Wait until the health
+endpoint returns `ok`:
 
 ```bash
 curl http://localhost:8881/health
 # {"status":"ok"}
 ```
 
-If the model download is slow or you hit rate limits, give the container a HuggingFace token: add `HF_TOKEN: <your token>` under an `environment:` key for the service in the compose file, then start it again. Outside Docker, export `HF_TOKEN` in the shell that runs the proxy.
+The `voices` directory is mounted into the container and holds cloned voices
+(`{id}.wav` + `{id}.txt`) and generated preset profiles. It is deliberately not
+part of the image: keep personal voice material out of version control.
 
 ## Connect Utsuwa
 
@@ -162,18 +213,47 @@ cd tools/omnivoice
 docker compose -f docker-compose.cpu.yaml up -d
 ```
 
-CPU synthesis is slower, especially on first load, but it does not require a GPU.
+It builds on the `full-cpu` audio.cpp image and uses `server.cpu.json`. CPU
+synthesis is slower, especially on the first request after a restart, but needs
+no GPU. The model and voices setup is identical to the GPU path.
+
+As a reference, a 2-second German sentence took about 20 seconds with the Q8
+model on a desktop CPU with the default 8 threads (roughly 9x real time). Treat
+CPU mode as a fallback for short phrases and testing; raise `threads` in
+`server.cpu.json` to use more cores.
+
+Long texts on CPU can exceed the default 300 s backend timeout. Send shorter
+segments or raise `OMNIVOICE_BACKEND_TIMEOUT` (seconds) for the proxy.
+
+## Coming from the PyTorch proxy
+
+The old proxy kept the model and Python in a single PyTorch image and stored
+cloned voices as `.pt` profiles. audio.cpp cannot read those profiles. To move:
+
+1. Stop the old container (`docker compose down` in the old checkout).
+2. Create `tools/omnivoice/voices` and copy any `.wav`/`.txt` reference pairs
+   you already have (the same format the previous audio.cpp shim used).
+3. Re-create each `.pt` clone from its original recording: open **Settings >
+   TTS > OmniVoice > Cloned > Clone New** and upload the source audio again.
+   The old `.pt` files are ignored by the new proxy; remove them once you no
+   longer need them.
+4. Keep the GGUF model in `tools/omnivoice/models/OmniVoice-GGUF/`.
+
+The HTTP API, ports, and Utsuwa settings do not change.
 
 ## Run without Docker
 
-You can also run the proxy directly with Python 3.11:
+Start an audio.cpp server on `127.0.0.1:11441`, then run the facade with Python
+3.12:
 
 ```bash
 pip install -r tools/omnivoice/requirements.txt
-python tools/omnivoice/omnivoice-proxy.py --device cpu
+python tools/omnivoice/omnivoice-proxy.py --backend http://127.0.0.1:11441
 ```
 
-See the [OmniVoice repository](https://github.com/k2-fsa/OmniVoice) for the underlying model setup and non-Docker requirements.
+The facade holds no model weights. See the
+[audio.cpp repository](https://github.com/0xshug0/audio.cpp) for the backend
+setup.
 
 ## Test the proxy
 
@@ -185,6 +265,12 @@ python tools/omnivoice/test-omnivoice.py
 
 It checks `/health`, `/v1/models`, and `/v1/voices`, synthesises a few short clips without playing them, and creates and deletes a test profile and a test clone.
 
+The request mapping and profile keys have unit tests that need no backend:
+
+```bash
+python3 -m unittest discover -s tools/omnivoice -p 'test_*.py'
+```
+
 ## Troubleshooting
 
 ### Container restarts or `CONNECTION_REFUSED`
@@ -195,11 +281,26 @@ Check the logs:
 docker logs omnivoice-proxy --tail 50
 ```
 
-Common causes are a port conflict, a missing GPU runtime (use the CPU compose file), or the model still downloading. Wait for the health endpoint to return `ok` before testing from Utsuwa.
+Common causes are a port conflict, a missing GPU runtime (use the CPU compose file), or a missing model. Check that
+`tools/omnivoice/models/OmniVoice-GGUF/omnivoice-q8_0.gguf` exists; the backend
+logs name the missing path. Wait for the health endpoint to return `ok` before
+testing from Utsuwa.
+
+### `failed to fulfil mount request ... libEGL_nvidia.so.<version>`
+
+The NVIDIA container toolkit is using a CDI specification generated for an
+older driver. Regenerate it and restart the container:
+
+```bash
+sudo nvidia-ctk cdi generate --output=/etc/cdi/nvidia.yaml
+docker compose up -d --force-recreate
+```
 
 ### `RuntimeError: CUDA out of memory`
 
-Close other GPU applications, keep `--max-concurrent` at `1` (the default), or run with `--device cpu`.
+Close other GPU applications or use the CPU compose file. The proxy is designed
+for one concurrent synthesis request; there is no need to raise
+`--max-concurrent` on a single GPU.
 
 ### Proxy is healthy but Utsuwa cannot reach it
 

@@ -8,13 +8,11 @@ services:
     container_name: omnivoice-proxy
     # Published rather than network_mode: host, which is Linux-only and silently
     # does nothing on Docker Desktop. Loopback-only by default: the proxy has no
-    # auth token out of the box and now accepts uploads and deletions. Change to
+    # auth token out of the box and accepts uploads and deletions. Change to
     # "8881:8881" to reach it from a dev container or another LAN device, and
     # set OMNIVOICE_AUTH_TOKEN when you do; see the setup guide.
     ports:
       - "127.0.0.1:8881:8881"
-    ipc: host
-    shm_size: "2g"
     deploy:
       resources:
         reservations:
@@ -23,8 +21,12 @@ services:
               count: 1
               capabilities: [gpu]
     volumes:
-      - omnivoice-cache:/data/hf_cache
+      # The GGUF model is not part of the image. See the setup guide for the
+      # download step; the layout is models/OmniVoice-GGUF/omnivoice-q8_0.gguf.
+      - ./models:/models:ro
+      # Cloned voices and generated preset profiles live here, never in the image.
+      - ./voices:/data/voices
+    environment:
+      OMNIVOICE_AUTH_TOKEN: ${OMNIVOICE_AUTH_TOKEN:-}
+      OMNIVOICE_REQUEST_LOG: ${OMNIVOICE_REQUEST_LOG:-}
     restart: unless-stopped
-
-volumes:
-  omnivoice-cache:
