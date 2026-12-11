@@ -39,11 +39,11 @@
 			// The browser shows its own download UI; the desktop app writes silently,
 			// so tell the user where the file went.
 			if (savedToDownloads) {
-					exportMessage = { kind: 'success', text: m.app_data_export_saved({ filename }) };
+				exportMessage = { kind: 'success', text: m.app_data_export_saved({ filename }) };
 			}
 		} catch (e) {
 			console.error('Export failed:', e);
-				exportMessage = { kind: 'error', text: m.app_data_export_failed({ error: e instanceof Error ? e.message : String(e) }) };
+			exportMessage = { kind: 'error', text: m.app_data_export_failed({ error: e instanceof Error ? e.message : String(e) }) };
 		} finally {
 			isExporting = false;
 		}
@@ -67,14 +67,14 @@
 				const validated = validateSaveFile(json);
 
 				if (!validated) {
-						importError = m.app_data_import_invalid();
+					importError = m.app_data_import_invalid();
 					importFile = null;
 					return;
 				}
 
 				importPreview = getSaveFilePreview(validated);
 			} catch {
-					importError = m.app_data_import_parse_failed();
+				importError = m.app_data_import_parse_failed();
 				importFile = null;
 			}
 		};
@@ -100,7 +100,7 @@
 						reject(new Error('Failed to parse file'));
 					}
 				};
-					reader.onerror = () => reject(new Error(m.app_data_import_read_failed()));
+				reader.onerror = () => reject(new Error(m.app_data_import_read_failed()));
 				reader.readAsText(importFile!);
 			});
 
@@ -114,7 +114,7 @@
 				window.location.reload();
 			}, 1500);
 		} catch (e) {
-				importError = e instanceof Error ? e.message : m.app_data_import_failed();
+			importError = e instanceof Error ? e.message : m.app_data_import_failed();
 		} finally {
 			isImporting = false;
 		}
