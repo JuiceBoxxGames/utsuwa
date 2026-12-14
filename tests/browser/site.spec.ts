@@ -26,10 +26,12 @@ test('the footer theme toggle switches the blog to dark', async ({ page }) => {
 	const footer = page.getByRole('contentinfo');
 	const toggle = footer.getByRole('button', { name: /^Theme: / });
 	await expect(toggle).toHaveAccessibleName('Theme: System');
-	// system -> light -> dark
-	await toggle.click();
-	await toggle.click();
-	await expect(toggle).toHaveAccessibleName('Theme: Dark');
+	// system -> light -> dark. A click that lands before hydration does nothing,
+	// so keep clicking until the cycle reaches dark
+	await expect(async () => {
+		if ((await toggle.getAttribute('aria-label')) !== 'Theme: Dark') await toggle.click();
+		await expect(toggle).toHaveAccessibleName('Theme: Dark', { timeout: 500 });
+	}).toPass();
 	await expect(page.locator('html')).toHaveClass(/dark/);
 	expect(await page.evaluate(() => localStorage.getItem('colorMode'))).toBe('dark');
 });
