@@ -2,9 +2,9 @@ import { personaStore } from '$lib/stores/persona.svelte';
 import { characterStore } from '$lib/stores/character.svelte';
 import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 import { allEvents } from '$lib/data/events';
-	import { defaultSystemRules } from '$lib/ai/prompt-builder';
-	import { m } from '$lib/paraglide/messages';
-	import type { CompletedEventRecord, EventType } from '$lib/types/events';
+import { defaultSystemRules } from '$lib/ai/prompt-builder';
+import { m } from '$lib/paraglide/messages';
+import type { CompletedEventRecord, EventType } from '$lib/types/events';
 
 // Achievement data with event definitions joined
 export interface Achievement {
@@ -69,19 +69,8 @@ export function createPersonaPageState() {
 		personaStore.updateCard({ name: formName.trim() || 'Utsuwa' });
 	}
 
-	// The original English default some characters were created with. Treated as
-	// "not customized" so the field shows the localized default instead.
-	const LEGACY_DEFAULT_PROMPT =
-		'You are a friendly AI assistant named Utsuwa. You communicate through a VRM avatar and can express emotions through facial expressions and gestures. Be helpful, conversational, and engaging.';
-
-	function isDefaultSystemPrompt(text: string): boolean {
-		const t = text.trim();
-		return t === '' || t === LEGACY_DEFAULT_PROMPT || t === m.app_prompt_default().trim();
-	}
-
 	function saveSystemPrompt() {
-		// An untouched default saves as empty so it keeps following the UI language.
-		personaStore.updateCard({ systemPrompt: isDefaultSystemPrompt(formSystemPrompt) ? '' : formSystemPrompt });
+		personaStore.updateCard({ systemPrompt: formSystemPrompt });
 	}
 
 	// Saving the untouched default would pin this mode's framing even after a
@@ -162,7 +151,6 @@ export function createPersonaPageState() {
 		get defaultRules() {
 			return defaultRules;
 		},
-		isDefaultSystemPrompt,
 		get resetPromptOpen() {
 			return resetPromptOpen;
 		},

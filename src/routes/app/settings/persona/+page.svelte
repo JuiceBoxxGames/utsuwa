@@ -30,11 +30,7 @@
 	const savedSystemPrompt = $derived(personaStore.systemPrompt);
 	const savedCustomSystemPrompt = $derived(personaStore.activeCard.customSystemPrompt ?? '');
 	$effect(() => { if (characterStore.isReady) page.formName = savedName; });
-	$effect(() => {
-		if (characterStore.isReady) {
-			page.formSystemPrompt = page.isDefaultSystemPrompt(savedSystemPrompt) ? m.app_prompt_default() : savedSystemPrompt;
-		}
-	});
+	$effect(() => { if (characterStore.isReady) page.formSystemPrompt = savedSystemPrompt; });
 	$effect(() => { if (characterStore.isReady) page.formCustomSystemPrompt = savedCustomSystemPrompt; });
 	let customPromptField = $state<HTMLTextAreaElement>();
 	function startFromDefault() {

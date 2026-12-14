@@ -144,7 +144,8 @@ export interface StateUpdates {
 }
 
 // Default system prompt for new characters
-export const DEFAULT_SYSTEM_PROMPT = m.app_prompt_default();
+export const DEFAULT_SYSTEM_PROMPT =
+	'You are a friendly AI assistant named Utsuwa. You communicate through a VRM avatar and can express emotions through facial expressions and gestures. Be helpful, conversational, and engaging.';
 
 // Stage display info
 export interface RelationshipStageInfo {
