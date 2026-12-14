@@ -11,6 +11,7 @@
 	import { getSharedAudioContext, unlockAudioContext } from '$lib/services/tts';
 	import { getTTSBaseUrl } from '$lib/services/providers/local-endpoints';
 	import * as omnivoice from '$lib/services/tts/omnivoice-client';
+	import { m } from '$lib/paraglide/messages';
 	import {
 		DEFAULT_OMNIVOICE_PRESET as DEFAULT_PRESET_VOICE,
 		OMNIVOICE_LANGUAGES as languages,
@@ -29,8 +30,8 @@
 	let clonedVoices = $state<omnivoice.ClonedVoice[]>([]);
 	let cloneDeleting = $state('');
 	let proxyStatus = $state<omnivoice.ProxyStatus | 'checking'>('checking');
-	const PROXY_STATUS = { connected: ['omnivoice-dot-ok', 'Connected'], connecting: ['omnivoice-dot-warn', 'Connecting...'],
-		disconnected: ['omnivoice-dot-err', 'Not reachable'], checking: ['', 'Checking...'] };
+	const PROXY_STATUS = { connected: ['omnivoice-dot-ok', m.app_set_ov_connected()], connecting: ['omnivoice-dot-warn', m.app_set_ov_connecting()],
+		disconnected: ['omnivoice-dot-err', m.app_set_ov_not_reachable()], checking: ['', m.app_set_ov_checking()] };
 
 	const activeVoiceId = $derived(settings.speechSettings.activeVoiceId || '');
 	const isClone = $derived(activeVoiceId.startsWith('clone:'));
@@ -79,7 +80,7 @@
 
 	function initializeProfile(voice: string, instructions: string, language: string) {
 		omnivoice.initializeProfile(connection, { voice, instructions, language }).catch((err) => {
-			profileError = err instanceof Error ? err.message : 'Profile initialization failed';
+			profileError = err instanceof Error ? err.message : m.app_set_ov_profile_init_failed();
 		});
 	}
 
@@ -94,7 +95,7 @@
 				instructions: isClone ? undefined : settings.speechSettings.instructions || deriveInstructions(voiceId, activeLanguage)
 			});
 		} catch (err) {
-			profileError = err instanceof Error ? err.message : 'Profile reset failed';
+			profileError = err instanceof Error ? err.message : m.app_set_ov_profile_reset_failed();
 		} finally {
 			regenerating = false;
 		}
@@ -177,7 +178,7 @@
 			source.connect(ctx.destination);
 			source.start(0);
 		} catch (err) {
-			previewError = err instanceof Error ? err.message : 'Preview failed';
+			previewError = err instanceof Error ? err.message : m.app_set_ov_preview_failed();
 		} finally {
 			previewLoading = false;
 		}
@@ -203,7 +204,7 @@
 </script>
 
 {#snippet voicePicker(alt: boolean)}
-	<VoicePicker id={alt ? 'omnivoice-alt-voice' : 'omnivoice-voice'} label={alt ? 'Alternative voice' : 'Primary voice'}
+	<VoicePicker id={alt ? 'omnivoice-alt-voice' : 'omnivoice-voice'} label={alt ? m.app_set_ov_alt_voice() : m.app_set_ov_primary_voice()}
 		voiceId={alt ? altVoiceId : activeVoiceId} isClone={alt ? altIsClone : isClone} presets={provider.voices ?? []} clones={clonedVoices} deleting={cloneDeleting}
 		onchange={(id) => ((alt ? altIsClone : isClone) ? settings.setSpeech(alt ? 'altVoiceId' : 'activeVoiceId', id) : id && pickPreset(alt, id))}
 		onDelete={(cloneId) => deleteClone(cloneId, alt)} onCloneNew={() => (showCloneModal = true)} />
@@ -211,14 +212,14 @@
 
 {#snippet modeRadios(alt: boolean)}
 	{@const clone = alt ? altIsClone : isClone}
-	<span class="omnivoice-design-label">Mode</span>
+	<span class="omnivoice-design-label">{m.app_set_ov_mode()}</span>
 	<label class="omnivoice-radio">
 		<input type="radio" name={alt ? 'ov-alt-mode' : 'ov-mode'} value="synth" checked={!clone} onchange={() => resetVoice(alt)} />
-		Synthetic
+		{m.app_set_ov_synthetic()}
 	</label>
 	<label class="omnivoice-radio">
 		<input type="radio" name={alt ? 'ov-alt-mode' : 'ov-mode'} value="clone" checked={clone} onchange={() => switchToClone(alt)} />
-		Cloned
+		{m.app_set_ov_cloned()}
 	</label>
 {/snippet}
 
@@ -233,7 +234,7 @@
 		{#each PARAMS.slice(0, 2) as p (p.key)}
 			{@const id = `omnivoice-${alt ? 'alt-' : ''}${p.id}`}
 			<div class="omnivoice-design-row">
-				<label class="omnivoice-design-label" for={id}>{alt ? `Alt ${p.label}` : p.label}</label>
+				<label class="omnivoice-design-label" for={id}>{alt ? m.app_set_ov_alt_label({ label: p.label }) : p.label}</label>
 				{@render slider(p, alt, id)}
 			</div>
 		{/each}
@@ -242,7 +243,7 @@
 		{#each PARAMS.slice(2) as p (p.key)}
 			{@const id = `omnivoice-${alt ? 'alt-' : ''}${p.id}`}
 			<div class="omnivoice-advanced-slider">
-				<label class="omnivoice-advanced-label" for={id}>{alt ? `Alt ${p.label}` : p.label}</label>
+				<label class="omnivoice-advanced-label" for={id}>{alt ? m.app_set_ov_alt_label({ label: p.label }) : p.label}</label>
 				<div class="omnivoice-advanced-row">{@render slider(p, alt, id)}</div>
 			</div>
 		{/each}
@@ -252,9 +253,9 @@
 {#snippet testButton(alt: boolean)}
 	<button class="btn btn-sm btn-primary" onclick={() => preview(alt)} disabled={previewLoading}>
 		{#if previewLoading}
-			<span class="omnivoice-spinner"></span> Testing...
+			<span class="omnivoice-spinner"></span> {m.app_set_ov_testing()}
 		{:else}
-			<Icon name="play" size={14} /> {alt ? 'Test Alt Voice' : 'Test'}
+			<Icon name="play" size={14} /> {alt ? m.app_set_ov_test_alt() : m.app_set_ov_test()}
 		{/if}
 	</button>
 {/snippet}
@@ -262,7 +263,7 @@
 <div class="omnivoice-card">
 	<div class="omnivoice-field">
 		<label class="omnivoice-label" for="omnivoice-base-url">
-			<span>OmniVoice Proxy</span>
+			<span>{m.app_set_ov_proxy()}</span>
 			<span class="omnivoice-proxy-status"><span class="omnivoice-dot {PROXY_STATUS[proxyStatus][0]}"></span> {PROXY_STATUS[proxyStatus][1]}</span>
 		</label>
 		<input id="omnivoice-base-url" type="text" class="api-key-input" placeholder={provider.defaultBaseUrl || 'http://localhost:8881/v1/'} value={settingsStore.getProviderConfig(provider.id).baseUrl ?? ''}
@@ -273,15 +274,15 @@
 {#if profileError || previewError}
 	<div class="omnivoice-error" role="alert">
 		{profileError || previewError}
-		<button class="omnivoice-error-close btn btn-ghost btn-sm" onclick={() => { profileError = ''; previewError = ''; }} aria-label="Dismiss error"><Icon name="x" size={14} /></button>
+		<button class="omnivoice-error-close btn btn-ghost btn-sm" onclick={() => { profileError = ''; previewError = ''; }} aria-label={m.app_set_ov_dismiss_error()}><Icon name="x" size={14} /></button>
 	</div>
 {/if}
 
-<SettingsSection title="Primary voice" outlined>
+<SettingsSection title={m.app_set_ov_primary_voice()} outlined>
 	<div class="omnivoice-design-grid-2">
 		<div class="omnivoice-field">
-			<label class="omnivoice-label" for="omnivoice-language">Language</label>
-			<Select id="omnivoice-language" label="Language" value={activeLanguage} onchange={handleLanguageChange} options={languages.map((lang) => ({ value: lang.code, label: lang.name }))} />
+			<label class="omnivoice-label" for="omnivoice-language">{m.app_set_language()}</label>
+			<Select id="omnivoice-language" label={m.app_set_language()} value={activeLanguage} onchange={handleLanguageChange} options={languages.map((lang) => ({ value: lang.code, label: lang.name }))} />
 		</div>
 		{@render voicePicker(false)}
 	</div>
@@ -289,11 +290,11 @@
 	<div class="omnivoice-voice-row">
 		{@render modeRadios(false)}
 		<span style="flex:1;"></span>
-		<button class="btn btn-sm btn-secondary" onclick={regenerateProfile} disabled={regenerating || isClone} title={isClone ? 'Profile regeneration is only available for synthetic voices' : ''}>
+		<button class="btn btn-sm btn-secondary" onclick={regenerateProfile} disabled={regenerating || isClone} title={isClone ? m.app_set_ov_regen_tooltip() : ''}>
 			{#if regenerating}
-				<span class="omnivoice-spinner"></span> Regenerating...
+				<span class="omnivoice-spinner"></span> {m.app_set_ov_regenerating()}
 			{:else}
-				<Icon name="refresh-cw" size={14} /> Regenerate
+				<Icon name="refresh-cw" size={14} /> {m.app_set_ov_regenerate()}
 			{/if}
 		</button>
 		{@render testButton(false)}
@@ -302,11 +303,11 @@
 	{@render params(false)}
 </SettingsSection>
 
-<SettingsSection title="Alternative voice" outlined>
+<SettingsSection title={m.app_set_ov_alt_voice()} outlined>
 	<div class="omnivoice-voice-row">
 		<label class="omnivoice-radio">
 			<input type="checkbox" checked={altEnabled} onchange={(e) => settings.setSpeech('enableAltLanguage', e.currentTarget.checked)} />
-			Speak foreign words with a second voice
+			{m.app_set_ov_speak_foreign()}
 		</label>
 		<span style="flex:1;"></span>
 		{#if altEnabled}{@render testButton(true)}{/if}
@@ -315,8 +316,8 @@
 	{#if altEnabled}
 		<div class="omnivoice-design-grid-2">
 			<div class="omnivoice-field">
-				<label class="omnivoice-label" for="omnivoice-alt-language">Language</label>
-				<Select id="omnivoice-alt-language" label="Alternative language" value={altLanguage} onchange={handleAltLanguageChange} placeholder="Select a language..." options={languages.filter((lang) => lang.code !== activeLanguage).map((lang) => ({ value: lang.code, label: lang.name }))} />
+				<label class="omnivoice-label" for="omnivoice-alt-language">{m.app_set_language()}</label>
+				<Select id="omnivoice-alt-language" label={m.app_set_ov_alt_language()} value={altLanguage} onchange={handleAltLanguageChange} placeholder={m.app_set_ov_select_language()} options={languages.filter((lang) => lang.code !== activeLanguage).map((lang) => ({ value: lang.code, label: lang.name }))} />
 			</div>
 			{@render voicePicker(true)}
 		</div>
@@ -324,9 +325,9 @@
 		<div class="omnivoice-voice-row">
 			<label class="omnivoice-radio">
 				<input type="checkbox" checked={settings.speechSettings.enableToolCalling} onchange={(e) => settings.setSpeech('enableToolCalling', e.currentTarget.checked)} />
-				<span>Force language per segment</span>
+				<span>{m.app_set_ov_force_language()}</span>
 			</label>
-			<Tooltip content="More reliable; needs LLM tool support"><Icon name="info" size={16} /></Tooltip>
+			<Tooltip content={m.app_set_ov_tool_support()}><Icon name="info" size={16} /></Tooltip>
 		</div>
 
 		<div class="omnivoice-voice-row">{@render modeRadios(true)}</div>

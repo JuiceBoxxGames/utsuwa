@@ -12,6 +12,7 @@
 	import { Button, Icon } from '$lib/components/ui';
 	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import Switch from '$lib/components/ui/Switch.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	// ── Form state (shared for add + edit) ──────────────────────────────────
 	let showForm = $state(false);
@@ -64,41 +65,41 @@
 	const searchStatus = $derived.by(() => {
 		switch (pictureSetup.kind) {
 			case 'checking':
-				return 'Checking tools…';
+				return m.app_set_mcp_checking();
 			case 'mcp_disabled':
-				return 'MCP is disabled';
+				return m.app_set_mcp_is_disabled();
 			case 'no_server':
-				return 'No enabled MCP server';
+				return m.app_set_mcp_no_server();
 			case 'load_failed':
-				return 'Tool list failed to load';
+				return m.app_set_mcp_load_failed();
 			case 'selected':
-				return `Selected: ${pictureSetup.tool.serverName} / ${pictureSetup.tool.name}`;
+				return m.app_set_mcp_selected({ server: pictureSetup.tool.serverName, tool: pictureSetup.tool.name });
 			case 'automatic':
-				return `Automatic: ${pictureSetup.tool.serverName} / ${pictureSetup.tool.name}`;
+				return m.app_set_mcp_automatic({ server: pictureSetup.tool.serverName, tool: pictureSetup.tool.name });
 			case 'selection_unsupported':
-				return 'Selected tool cannot search pictures';
+				return m.app_set_mcp_selected_unsupported();
 			case 'selection_missing':
-				return 'Selected tool is not available';
+				return m.app_set_mcp_selected_missing();
 			case 'no_tool':
-				return 'No picture-capable tool found';
+				return m.app_set_mcp_no_picture_tool();
 		}
 	});
 	const fetchStatus = $derived.by(() => {
 		switch (fetchSetup.kind) {
 			case 'checking':
-				return 'Checking tools…';
+				return m.app_set_mcp_checking();
 			case 'mcp_disabled':
-				return 'MCP is disabled';
+				return m.app_set_mcp_is_disabled();
 			case 'no_server':
-				return 'No enabled MCP server';
+				return m.app_set_mcp_no_server();
 			case 'load_failed':
-				return 'Tool list failed to load';
+				return m.app_set_mcp_load_failed();
 			case 'ready':
-				return `Ready: ${fetchSetup.tool.serverName}`;
+				return m.app_set_mcp_ready({ server: fetchSetup.tool.serverName });
 			case 'blocked':
-				return 'Blocked by PUBLIC_MCP_CONFIRM_TOOLS';
+				return m.app_set_mcp_blocked();
 			case 'missing':
-				return 'Not configured';
+				return m.app_set_mcp_not_configured();
 		}
 	});
 	const staleSelectionLabel = $derived.by(() => {
@@ -166,19 +167,19 @@
 	function submitForm() {
 		formError = '';
 		if (!formName.trim()) {
-			formError = 'Name is required';
+			formError = m.app_set_mcp_err_name();
 			return;
 		}
 		if (formTransport === 'http' && !formUrl.trim()) {
-			formError = 'URL is required';
+			formError = m.app_set_mcp_err_url();
 			return;
 		}
 		if (formTransport === 'stdio' && !formCommand.trim()) {
-			formError = 'Command is required';
+			formError = m.app_set_mcp_err_command();
 			return;
 		}
 		if (formTransport === 'http' && formAuthType === 'bearer' && !formAuthToken.trim()) {
-			formError = 'Token is required for bearer authentication';
+			formError = m.app_set_mcp_err_token();
 			return;
 		}
 
@@ -214,50 +215,50 @@
 
 <div class="page">
 	<header class="page-header">
-		<h2>MCP Servers</h2>
+		<h2>{m.app_set_mcp_title()}</h2>
 		<p>
-			Connect to Model Context Protocol servers to give your companion tools like home control,
-			web search, and more.
+			{m.app_set_mcp_desc()}
 		</p>
 	</header>
 
 	{#if mcpStore.capability === 'none'}
 		<section class="section notice">
-			<strong>MCP disabled on this server</strong>
+			<strong>{m.app_set_mcp_disabled_title()}</strong>
 			<span>
-				The administrator of this deployment has not enabled MCP (set
-				<code>MCP_ENABLED=server</code> to turn it on). No MCP requests will be sent.
+				{m.app_set_mcp_disabled_desc_1()}
+				<code>MCP_ENABLED=server</code>
+				{m.app_set_mcp_disabled_desc_2()}
 			</span>
 		</section>
 	{/if}
 
 	{#if mcpStore.capability === 'client'}
 		<section class="section notice info">
-			<strong>Desktop mode</strong>
-			<span>HTTP servers connect directly. stdio servers run only in the server (web) build.</span>
+			<strong>{m.app_set_mcp_desktop_title()}</strong>
+			<span>{m.app_set_mcp_desktop_desc()}</span>
 		</section>
 	{/if}
 
 	{#if mcpStore.serverEnabled}
-		<SettingsSection title="Servers">
+		<SettingsSection title={m.app_set_mcp_servers()}>
 			{#snippet actions()}
 				<Button variant="secondary" onclick={() => (showForm && !isEditing ? resetForm() : openAddForm())}>
 					<Icon name={showForm && !isEditing ? 'xmark' : 'plus'} size={13} />
-					{showForm && !isEditing ? 'Cancel' : 'Add Server'}
+					{showForm && !isEditing ? m.app_data_cancel() : m.app_set_mcp_add_server()}
 				</Button>
 			{/snippet}
 
 			{#if showForm}
 				<div class="form-card">
-					<div class="form-title">{isEditing ? 'Edit Server' : 'New Server'}</div>
+					<div class="form-title">{isEditing ? m.app_set_mcp_edit_server() : m.app_set_mcp_new_server()}</div>
 
 					<div class="form-row">
-						<label class="form-label" for="mcp-name">Name</label>
+						<label class="form-label" for="mcp-name">{m.app_set_name()}</label>
 						<input id="mcp-name" class="settings-field" bind:value={formName} placeholder="Home Assistant" />
 					</div>
 
 					<div class="form-row">
-						<span class="form-label">Transport</span>
+						<span class="form-label">{m.app_set_mcp_transport()}</span>
 						<div class="transport-toggle">
 							<label class="transport-opt">
 								<input
@@ -284,16 +285,17 @@
 
 					{#if formTransport === 'stdio'}
 						<p class="form-hint">
-							stdio is fail-closed: the full command line must be listed in
-							<code>MCP_STDIO_ALLOWED_COMMANDS</code> (e.g.
-							<code>npx -y @brave/brave-search-mcp-server</code>), and env vars must be named in
-							<code>MCP_STDIO_ENV_ALLOWLIST</code>, otherwise this server stays disabled.
+							{m.app_set_mcp_stdio_hint_1()}
+							<code>MCP_STDIO_ALLOWED_COMMANDS</code>
+							{m.app_set_mcp_stdio_hint_2()}
+							<code>npx -y @brave/brave-search-mcp-server</code>{m.app_set_mcp_stdio_hint_3()}
+							<code>MCP_STDIO_ENV_ALLOWLIST</code>{m.app_set_mcp_stdio_hint_4()}
 						</p>
 					{/if}
 
 					{#if formTransport === 'http'}
 						<div class="form-row">
-							<label class="form-label" for="mcp-url">URL</label>
+							<label class="form-label" for="mcp-url">{m.app_set_mcp_url()}</label>
 							<input
 								id="mcp-url"
 								class="settings-field"
@@ -303,7 +305,7 @@
 							/>
 						</div>
 						<div class="form-row">
-							<span class="form-label">Auth</span>
+							<span class="form-label">{m.app_set_mcp_auth()}</span>
 							<div class="transport-toggle">
 								<label class="transport-opt">
 									<input
@@ -313,7 +315,7 @@
 										checked={formAuthType === 'none'}
 										onchange={() => (formAuthType = 'none')}
 									/>
-									None
+									{m.app_set_none()}
 								</label>
 								<label class="transport-opt">
 									<input
@@ -329,23 +331,23 @@
 						</div>
 						{#if formAuthType === 'bearer'}
 							<div class="form-row">
-								<label class="form-label" for="mcp-token">Token</label>
+								<label class="form-label" for="mcp-token">{m.app_set_mcp_token()}</label>
 								<input
 									id="mcp-token"
 									class="settings-field"
 									bind:value={formAuthToken}
-									placeholder="Long-lived access token"
+									placeholder={m.app_set_mcp_token_placeholder()}
 									type="password"
 								/>
 							</div>
 						{/if}
 					{:else}
 						<div class="form-row">
-							<label class="form-label" for="mcp-command">Command</label>
+							<label class="form-label" for="mcp-command">{m.app_set_mcp_command()}</label>
 							<input id="mcp-command" class="settings-field" bind:value={formCommand} placeholder="npx" />
 						</div>
 						<div class="form-row">
-							<label class="form-label" for="mcp-args">Arguments</label>
+							<label class="form-label" for="mcp-args">{m.app_set_mcp_arguments()}</label>
 							<input
 								id="mcp-args"
 								class="settings-field"
@@ -355,8 +357,8 @@
 						</div>
 						<div class="form-row">
 							<label class="form-label" for="mcp-env">
-								Env Vars
-								<span class="form-hint">KEY=value per line</span>
+								{m.app_set_mcp_env_vars()}
+								<span class="form-hint">{m.app_set_mcp_env_hint()}</span>
 							</label>
 							<textarea
 								id="mcp-env"
@@ -374,29 +376,29 @@
 
 					<label class="checkbox-row">
 						<input type="checkbox" bind:checked={formAskBeforeRun} />
-						<span>Ask before running tools</span>
-						<span class="form-hint">Shows each tool call with its arguments so you can run or skip it.</span>
+						<span>{m.app_set_mcp_ask_before()}</span>
+						<span class="form-hint">{m.app_set_mcp_ask_before_hint()}</span>
 					</label>
 
 					<label class="checkbox-row">
 						<input type="checkbox" bind:checked={formInjectResultsAsUser} />
-						<span>Inject text tool results as user messages</span>
-						<span class="form-hint">Helps with local/SLIM models that ignore strict tool-role messages.</span>
+						<span>{m.app_set_mcp_inject()}</span>
+						<span class="form-hint">{m.app_set_mcp_inject_hint()}</span>
 					</label>
 
 					<div class="form-actions">
 						{#if isEditing}
-							<Button variant="secondary" onclick={resetForm}>Cancel</Button>
+							<Button variant="secondary" onclick={resetForm}>{m.app_data_cancel()}</Button>
 						{/if}
 						<Button onclick={submitForm}>
-							{isEditing ? 'Save Changes' : 'Add Server'}
+							{isEditing ? m.app_set_mcp_save_changes() : m.app_set_mcp_add_server()}
 						</Button>
 					</div>
 				</div>
 			{/if}
 
 			{#if mcpStore.servers.length === 0 && !showForm}
-				<p class="empty-hint">No servers configured. Add one above to get started.</p>
+				<p class="empty-hint">{m.app_set_mcp_no_servers()}</p>
 			{/if}
 
 			<ul class="server-list">
@@ -410,53 +412,53 @@
 									: `${server.command} ${(server.args ?? []).join(' ')}`}
 							</span>
 						</div>
-						<div class="server-actions">
-							{#if server.transport === 'http' && server.auth?.type === 'bearer'}
-								<span class="ui-badge">auth</span>
-							{/if}
-							{#if server.askBeforeRun === false}
-								<span class="ui-badge" title="Tools run without asking">auto-run</span>
-							{/if}
-							<span class="ui-badge">{server.transport}</span>
-							<Switch
-								checked={server.enabled}
-								onchange={() => mcpStore.toggleServer(server.id)}
-								label={`Enable ${server.name}`}
-							/>
-							<Button
-								variant="ghost"
-								onclick={() => openEditForm(server)}
-								title="Edit server"
-								aria-label="Edit server"
-							>
-								<Icon name="pencil" size={13} />
-							</Button>
-							<Button
-								variant="danger"
-								onclick={() => mcpStore.removeServer(server.id)}
-								title="Remove server"
-								aria-label="Remove server"
-							>
-								<Icon name="trash" size={13} />
-							</Button>
-						</div>
+							<div class="server-actions">
+								{#if server.transport === 'http' && server.auth?.type === 'bearer'}
+									<span class="ui-badge">auth</span>
+								{/if}
+								{#if server.askBeforeRun === false}
+									<span class="ui-badge" title={m.app_set_mcp_auto_run_title()}>auto-run</span>
+								{/if}
+								<span class="ui-badge">{server.transport}</span>
+								<Switch
+									checked={server.enabled}
+									onchange={() => mcpStore.toggleServer(server.id)}
+									label={m.app_set_mcp_enable({ name: server.name })}
+								/>
+								<Button
+									variant="ghost"
+									onclick={() => openEditForm(server)}
+									title={m.app_set_mcp_edit()}
+									aria-label={m.app_set_mcp_edit()}
+								>
+									<Icon name="pencil" size={13} />
+								</Button>
+								<Button
+									variant="danger"
+									onclick={() => mcpStore.removeServer(server.id)}
+									title={m.app_set_mcp_remove()}
+									aria-label={m.app_set_mcp_remove()}
+								>
+									<Icon name="trash" size={13} />
+								</Button>
+							</div>
 					</li>
 				{/each}
 			</ul>
 		</SettingsSection>
 
-		<SettingsSection title="Picture search">
+		<SettingsSection title={m.app_set_mcp_picture_search()}>
 			<div class="form-row">
-				<label class="form-label" for="image-search-tool">Picture search tool</label>
+				<label class="form-label" for="image-search-tool">{m.app_set_mcp_picture_tool()}</label>
 				<select
 					id="image-search-tool"
 					class="settings-field"
 					value={imageToolValue}
 					onchange={(event) => setImageTool((event.currentTarget as HTMLSelectElement).value)}
 				>
-					<option value="">Automatic (best match)</option>
+					<option value="">{m.app_set_mcp_auto_best()}</option>
 					{#if mcpStore.imageSearchTool && pictureSetup.kind !== 'selected' && pictureSetup.kind !== 'automatic' && pictureSetup.kind !== 'checking'}
-						<option value={imageToolValue} disabled>{staleSelectionLabel} (unavailable)</option>
+						<option value={imageToolValue} disabled>{m.app_set_mcp_unavailable({ label: staleSelectionLabel })}</option>
 					{/if}
 					{#each queryTools as tool (tool.serverId + '::' + tool.name)}
 						<option value={`${tool.serverId}::${tool.name}`}>
@@ -465,59 +467,52 @@
 					{/each}
 				</select>
 				<p class="form-hint">
-					The app searches with this MCP tool when the companion wants to show pictures.
-					Automatic picks the best picture-capable tool; an explicit choice is never replaced
-					silently.
+					{m.app_set_mcp_picture_hint()}
 				</p>
 			</div>
 
 			<div class="doctor" aria-live="polite">
 				<div class="doctor-row">
-					<span class="doctor-label">Search tool</span>
+					<span class="doctor-label">{m.app_set_mcp_search_tool()}</span>
 					<span class="doctor-value" class:doctor-warn={searchNeedsAttention}>{searchStatus}</span>
 				</div>
 				<div class="doctor-row">
-					<span class="doctor-label">Image loader</span>
+					<span class="doctor-label">{m.app_set_mcp_image_loader()}</span>
 					<span class="doctor-value" class:doctor-warn={fetchSetup.kind === 'missing' || fetchSetup.kind === 'blocked'}>
 						{fetchStatus}
 					</span>
 				</div>
 			</div>
 			<p class="form-hint">
-				The image loader is optional. It must expose <code>fetch_file_from_url</code> and helps when a
-				source blocks hotlinking.
+				{m.app_set_mcp_loader_hint_1()} <code>fetch_file_from_url</code> {m.app_set_mcp_loader_hint_2()}
 			</p>
 
 			{#if pictureSearchBlocked}
 				<p class="form-error" role="alert">
-					<strong>{pictureSearchTool?.name}</strong> is listed in
-					<code>PUBLIC_MCP_CONFIRM_TOOLS</code>. Picture search never runs a confirmation-listed
-					tool automatically, so every search would fail. Remove the name from the list or pick
-					another tool.
+					<strong>{pictureSearchTool?.name}</strong>
+					{m.app_set_mcp_blocked_err_1()}
+					<code>PUBLIC_MCP_CONFIRM_TOOLS</code>{m.app_set_mcp_blocked_err_2()}
 				</p>
 			{:else if pictureSetup.kind === 'selection_unsupported'}
 				<p class="form-error" role="alert">
-					The selected tool cannot search pictures (for example a reverse-image tool). Pick another
-					tool or use Automatic.
+					{m.app_set_mcp_sel_unsupported_err()}
 				</p>
 			{:else if pictureSetup.kind === 'selection_missing'}
 				<p class="form-error" role="alert">
-					The selected picture tool is not available. It may be disabled or its server may be
-					offline. Pick another tool or use Automatic.
+					{m.app_set_mcp_sel_missing_err()}
 				</p>
 			{:else if pictureSetup.kind === 'no_tool'}
 				<p class="empty-hint">
-					No picture-capable MCP tools found. Refresh the tool list or add an image/stock search
-					server.
+					{m.app_set_mcp_no_tool_empty()}
 				</p>
 			{/if}
 		</SettingsSection>
 
-		<SettingsSection title="Available Tools">
+		<SettingsSection title={m.app_set_mcp_available_tools()}>
 			{#snippet actions()}
 				<Button variant="secondary" onclick={() => mcpStore.refreshTools()} disabled={mcpStore.isLoadingTools}>
 					<Icon name="refresh" size={13} />
-					{mcpStore.isLoadingTools ? 'Loading…' : 'Refresh'}
+					{mcpStore.isLoadingTools ? m.app_set_dev_loading() : m.app_set_mcp_refresh()}
 				</Button>
 			{/snippet}
 
@@ -539,8 +534,8 @@
 			{#if mcpStore.tools.length === 0 && !mcpStore.isLoadingTools && mcpStore.serverErrors.length === 0}
 				<p class="empty-hint">
 					{mcpStore.enabledServers.length === 0
-						? 'Enable a server above to see its tools.'
-						: 'No tools found. Check that your MCP servers are running.'}
+						? m.app_set_mcp_enable_to_see()
+						: m.app_set_mcp_no_tools_found()}
 				</p>
 			{/if}
 

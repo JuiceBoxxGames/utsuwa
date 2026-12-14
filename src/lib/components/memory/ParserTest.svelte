@@ -2,6 +2,7 @@
 	import { Button } from '$lib/components/ui';
 	import { parseResponse, extractPotentialFacts } from '$lib/ai/response-parser';
 	import { characterStore } from '$lib/stores/character.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	let message = $state('I enjoy hiking.');
 	const firstSample =
@@ -9,9 +10,9 @@
 	let response = $state(firstSample);
 	let result = $state('');
 	const samples = [
-		{ label: 'Memory and mood', text: firstSample },
-		{ label: 'Plain dialogue', text: 'Tell me more about your day.' },
-		{ label: 'Malformed state', text: 'Hello!\n```json\n{"mood_change":\n```' }
+		{ label: m.app_mem_sample_memory_mood(), text: firstSample },
+		{ label: m.app_mem_sample_plain(), text: 'Tell me more about your day.' },
+		{ label: m.app_mem_sample_malformed(), text: 'Hello!\n```json\n{"mood_change":\n```' }
 	];
 	function parse() {
 		try {
@@ -22,14 +23,13 @@
 				2
 			);
 		} catch {
-			result = 'This sample could not be parsed.';
+			result = m.app_mem_parse_error();
 		}
 	}
 </script>
 
 <p class="hint">
-	Try sample responses without changing your memories or character. Nothing here calls an AI
-	provider.
+	{m.app_mem_parser_hint()}
 </p>
 <div class="samples">
 	{#each samples as sample}<Button
@@ -42,18 +42,18 @@
 		>{/each}
 </div>
 <label
-	>User message<textarea class="settings-field" bind:value={message} maxlength={2000} rows={2}
+	>{m.app_mem_user_message()}<textarea class="settings-field" bind:value={message} maxlength={2000} rows={2}
 	></textarea></label
 >
 <label
-	>Raw model response<textarea
+	>{m.app_mem_raw_response()}<textarea
 		class="settings-field"
 		bind:value={response}
 		maxlength={20000}
 		rows={7}></textarea></label
 >
-<Button onclick={parse}>Parse sample</Button>
-{#if result}<pre aria-label="Parser result">{result}</pre>{/if}
+<Button onclick={parse}>{m.app_mem_parse_sample()}</Button>
+{#if result}<pre aria-label={m.app_mem_parser_result()}>{result}</pre>{/if}
 
 <style>
 	.hint {

@@ -1,4 +1,5 @@
 import type { EventDefinition } from '$lib/types/events';
+import { m } from '../paraglide/messages.js';
 
 // Developer-tools events. The developer page triggers one and navigates home;
 // it opens right away if a page is listening, otherwise when the next one mounts.
@@ -26,14 +27,13 @@ export const debugEventsStore = {
 export const testEvents: EventDefinition[] = [
 	{
 		id: 'test_milestone',
-		name: 'Test Milestone',
+		name: m.app_dev_test_event_milestone(),
 		type: 'milestone',
 		conditions: [],
 		scene: {
 			id: 'test_milestone_scene',
-			intro: 'A special moment is happening...',
-			dialogue:
-				"Wow, this is a test milestone event! The styling looks great, doesn't it? I love how the modal matches the rest of the app now."
+			intro: m.app_dev_test_milestone_intro(),
+			dialogue: m.app_dev_test_milestone_dialogue()
 		},
 		stateChanges: { affectionDelta: 5 },
 		oneTime: false,
@@ -41,14 +41,13 @@ export const testEvents: EventDefinition[] = [
 	},
 	{
 		id: 'test_anniversary',
-		name: 'Test Anniversary',
+		name: m.app_dev_test_event_anniversary(),
 		type: 'anniversary',
 		conditions: [],
 		scene: {
 			id: 'test_anniversary_scene',
-			intro: 'Today marks a special occasion...',
-			dialogue:
-				"Happy anniversary! Well, not really, but this is what an anniversary event looks like. Pretty cute, right?"
+			intro: m.app_dev_test_anniversary_intro(),
+			dialogue: m.app_dev_test_anniversary_dialogue()
 		},
 		stateChanges: { affectionDelta: 10, trustDelta: 5 },
 		oneTime: false,
@@ -56,24 +55,22 @@ export const testEvents: EventDefinition[] = [
 	},
 	{
 		id: 'test_conditional',
-		name: 'Test Conditional',
+		name: m.app_dev_test_event_conditional(),
 		type: 'conditional',
 		conditions: [],
 		scene: {
 			id: 'test_conditional_scene',
-			intro: 'Something feels different today...',
-			dialogue: "I wanted to talk to you about something important...",
+			intro: m.app_dev_test_conditional_intro(),
+			dialogue: m.app_dev_test_conditional_dialogue(),
 			choices: [
 				{
-					text: "I'm listening.",
-					response:
-						"Thank you for being here. This is just a test, but your choice was recorded!",
+					text: m.app_dev_test_choice_listening(),
+					response: m.app_dev_test_choice_listening_resp(),
 					stateChanges: { trustDelta: 10 }
 				},
 				{
-					text: 'What is it?',
-					response:
-						"Oh, it's nothing really. Just testing the choice system! Your selection works perfectly.",
+					text: m.app_dev_test_choice_what(),
+					response: m.app_dev_test_choice_what_resp(),
 					stateChanges: { affectionDelta: 5 }
 				}
 			]
@@ -83,13 +80,12 @@ export const testEvents: EventDefinition[] = [
 	},
 	{
 		id: 'test_random',
-		name: 'Test Random Event',
+		name: m.app_dev_test_event_random(),
 		type: 'random',
 		conditions: [],
 		scene: {
 			id: 'test_random_scene',
-			dialogue:
-				"*yawns* Oh, hi there! I was just daydreaming. Random events like this can happen anytime!"
+			dialogue: m.app_dev_test_random_dialogue()
 		},
 		stateChanges: { comfortDelta: 3 },
 		oneTime: false,

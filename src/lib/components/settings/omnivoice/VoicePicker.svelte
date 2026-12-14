@@ -2,6 +2,7 @@
 	import Select from '$lib/components/ui/Select.svelte';
 	import type { ClonedVoice } from '$lib/services/tts/omnivoice-client';
 	import { DEFAULT_OMNIVOICE_PRESET } from '$lib/stores/ai-services-settings-logic';
+	import { m } from '$lib/paraglide/messages';
 
 	interface Props {
 		id: string;
@@ -25,20 +26,20 @@
 	const cloneOptions = $derived([
 		...clones.map((v) => ({ value: v.id, label: v.name })),
 		...(voiceId && !clones.some((v) => v.id === voiceId)
-			? [{ value: voiceId, label: `cloned ${cloneId} (loading)` }]
+			? [{ value: voiceId, label: m.app_set_ov_cloned_loading({ id: cloneId }) }]
 			: [])
 	]);
 </script>
 
 <div class="omnivoice-field">
-	<label class="omnivoice-label" for={id}>Voice</label>
+	<label class="omnivoice-label" for={id}>{m.app_set_voice()}</label>
 	{#if isClone}
 		<div class="omnivoice-voice-row">
-			<Select {id} {label} style="flex:1;min-width:0;" value={voiceId} {onchange} placeholder="No cloned voices yet" options={cloneOptions} />
-			<button class="btn btn-sm btn-secondary" onclick={onCloneNew}>Clone New</button>
+			<Select {id} {label} style="flex:1;min-width:0;" value={voiceId} {onchange} placeholder={m.app_set_ov_no_clones()} options={cloneOptions} />
+			<button class="btn btn-sm btn-secondary" onclick={onCloneNew}>{m.app_set_ov_clone_new()}</button>
 			{#if voiceId}
 				<button class="btn btn-sm btn-danger" onclick={() => onDelete(cloneId)} disabled={deleting === cloneId}>
-					{#if deleting === cloneId}...{:else}Delete{/if}
+					{#if deleting === cloneId}...{:else}{m.app_set_delete()}{/if}
 				</button>
 			{/if}
 		</div>

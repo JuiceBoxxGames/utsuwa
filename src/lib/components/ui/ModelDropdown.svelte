@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { DropdownMenu } from 'bits-ui';
+	import { m } from '$lib/paraglide/messages';
 	import { Icon } from '$lib/components/ui';
 
 	interface Model {
@@ -22,11 +23,11 @@
 		models,
 		value,
 		onSelect,
-		placeholder = 'Select model...',
+		placeholder,
 		isLoading = false,
 		onRefresh,
 		disabled = false,
-		disabledMessage = 'Enter API key first'
+		disabledMessage
 	}: Props = $props();
 
 	let searchQuery = $state('');
@@ -66,14 +67,14 @@
 			{#if isLoading}
 				<span class="trigger-loading">
 					<span class="loading-spinner"></span>
-					Fetching models...
+					{m.app_ui_fetching_models()}
 				</span>
 			{:else if disabled}
-				<span class="trigger-placeholder">{disabledMessage}</span>
+				<span class="trigger-placeholder">{disabledMessage ?? m.app_ui_enter_api_key_first()}</span>
 			{:else if selectedModel}
 				<span class="trigger-label">{selectedModel.name}</span>
 			{:else}
-				<span class="trigger-placeholder">{placeholder}</span>
+				<span class="trigger-placeholder">{placeholder ?? m.app_ui_select_model()}</span>
 			{/if}
 			{#if !isLoading}
 				<Icon name="chevron-down" size={14} />
@@ -87,8 +88,8 @@
 					<input
 						type="text"
 						class="search-input"
-						placeholder="Search models..."
-						aria-label="Search models"
+						placeholder={m.app_ui_search_models_placeholder()}
+						aria-label={m.app_ui_search_models()}
 						bind:value={searchQuery}
 						onclick={(e) => e.stopPropagation()}
 						onkeydown={(e) => {
@@ -97,7 +98,7 @@
 						}}
 					/>
 					{#if searchQuery}
-						<button aria-label="Clear model search" class="btn btn-ghost btn-icon" onclick={() => (searchQuery = '')}>
+						<button aria-label={m.app_ui_clear_model_search()} class="btn btn-ghost btn-icon" onclick={() => (searchQuery = '')}>
 							<Icon name="x" size={12} />
 						</button>
 					{/if}
@@ -117,7 +118,7 @@
 						</DropdownMenu.Item>
 					{/each}
 					{#if filteredModels.length === 0 && !isLoading}
-						<div class="no-models">No models found</div>
+						<div class="no-models">{m.app_ui_no_models_found()}</div>
 					{/if}
 				</div>
 			</DropdownMenu.Content>
@@ -125,7 +126,7 @@
 	</DropdownMenu.Root>
 
 	{#if onRefresh && !isLoading}
-		<button class="btn btn-secondary btn-icon" onclick={onRefresh} title="Refresh models" aria-label="Refresh models">
+		<button class="btn btn-secondary btn-icon" onclick={onRefresh} title={m.app_ui_refresh_models()} aria-label={m.app_ui_refresh_models()}>
 			<Icon name="refresh-cw" size={14} />
 		</button>
 	{/if}

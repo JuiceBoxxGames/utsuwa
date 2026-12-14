@@ -4,6 +4,7 @@
 	import { Icon } from '$lib/components/ui';
 	import VrmUploader from '$lib/components/vrm/VrmUploader.svelte';
 	import type { PersonaPageState } from './persona-page.svelte';
+	import { m } from '$lib/paraglide/messages';
 
 	let { page }: { page: PersonaPageState } = $props();
 </script>
@@ -12,10 +13,10 @@
 <!-- Model Gallery (inline) -->
 <div class="model-gallery">
 	<div class="gallery-header">
-		<span class="settings-label">Avatar</span>
+		<span class="settings-label">{m.app_set_avatar()}</span>
 		<Dialog.Trigger class="btn btn-secondary btn-sm" onclick={(event) => event.currentTarget.focus()}>
 			<Icon name="upload" size={14} />
-			<span>Add Custom</span>
+			<span>{m.app_set_add_custom()}</span>
 		</Dialog.Trigger>
 	</div>
 
@@ -49,10 +50,10 @@
  <Dialog.Overlay class="ui-dialog-backdrop" />
  <Dialog.Content class="ui-dialog upload-content">
   <div class="upload-header">
-   <Dialog.Title class="upload-title">Upload Custom Model</Dialog.Title>
-   <Dialog.Close class="btn btn-ghost btn-icon" aria-label="Close model upload"><Icon name="x" size={16} /></Dialog.Close>
+   <Dialog.Title class="upload-title">{m.app_set_upload_custom_model()}</Dialog.Title>
+   <Dialog.Close class="btn btn-ghost btn-icon" aria-label={m.app_set_close_upload()}><Icon name="x" size={16} /></Dialog.Close>
   </div>
-  <Dialog.Description class="sr-only">Choose a VRM avatar file from your device.</Dialog.Description>
+  <Dialog.Description class="sr-only">{m.app_set_choose_vrm()}</Dialog.Description>
   <VrmUploader onUpload={page.handleUpload} />
  </Dialog.Content>
 </Dialog.Portal>

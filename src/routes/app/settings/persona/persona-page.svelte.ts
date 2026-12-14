@@ -3,6 +3,7 @@ import { characterStore } from '$lib/stores/character.svelte';
 import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 import { allEvents } from '$lib/data/events';
 import { defaultSystemRules } from '$lib/ai/prompt-builder';
+import { m } from '$lib/paraglide/messages';
 import type { CompletedEventRecord, EventType } from '$lib/types/events';
 
 // Achievement data with event definitions joined
@@ -42,11 +43,11 @@ export function createPersonaPageState() {
 
 	// Labels and icons for achievement types
 	const achievementConfig: Record<EventType, { icon: string; label: string }> = {
-		milestone: { icon: 'trophy', label: 'Milestone' },
-		anniversary: { icon: 'heart', label: 'Anniversary' },
-		conditional: { icon: 'award', label: 'Unlocked' },
-		random: { icon: 'sparkles', label: 'Surprise' },
-		scheduled: { icon: 'calendar', label: 'Event' }
+		milestone: { icon: 'trophy', label: m.app_set_ach_milestone() },
+		anniversary: { icon: 'heart', label: m.app_set_ach_anniversary() },
+		conditional: { icon: 'award', label: m.app_set_ach_unlocked() },
+		random: { icon: 'sparkles', label: m.app_set_ach_surprise() },
+		scheduled: { icon: 'calendar', label: m.app_set_ach_event() }
 	};
 
 	function formatAchievementDate(date: Date): string {

@@ -194,7 +194,7 @@
 				accept=".json"
 				onchange={handleFileSelect}
 				bind:this={fileInput}
-				class="settings-field settings-file" aria-label="Import save file"
+				class="settings-field settings-file" aria-label={m.app_data_import_file_aria()}
 			/>
 
 			{#if importError}
