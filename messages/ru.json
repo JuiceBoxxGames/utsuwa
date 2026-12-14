@@ -117,7 +117,7 @@
 	"app_set_achievements": "Достижения",
 	"app_set_achievements_desc": "Моменты, которые вы разделили со спутницей.",
 	"app_set_no_achievements": "Достижений пока нет. Они появятся здесь по мере развития отношений.",
-	"app_set_ach_milestone": "Веха",
+	"app_set_ach_milestone": "Знаменательный момент",
 	"app_set_ach_anniversary": "Годовщина",
 	"app_set_ach_unlocked": "Открыто",
 	"app_set_ach_surprise": "Сюрприз",
@@ -653,7 +653,7 @@
 	"app_state_mood_flustered_desc": "Ч-что?!",
 	"app_state_mood_neutral": "Нейтрально",
 	"app_state_mood_neutral_desc": "Обычное состояние",
-	"app_dev_test_event_milestone": "Тест: Веха",
+	"app_dev_test_event_milestone": "Тест: Знаменательный момент",
 	"app_dev_test_milestone_intro": "Происходит особенный момент...",
 	"app_dev_test_milestone_dialogue": "Ого, это тестовое событие-веха! Оформление отлично выглядит, правда? Мне нравится, как модальное окно теперь сочетается с остальным приложением.",
 	"app_dev_test_event_anniversary": "Тест: Годовщина",
@@ -1020,5 +1020,10 @@
 	"app_evt_romantic_morning": "Романтическое утро",
 	"app_evt_romantic_morning_dialogue": "Доброе утро, любимый~ Надеюсь, ты хорошо спал. Знаешь, ты мне снился. ...Не смотри на меня так! Я не выбираю, что мне снится!",
 	"app_evt_romantic_night": "Романтическая ночь",
-	"app_evt_romantic_night_dialogue": "Ты ещё не спишь? ...Я тоже. Не могла уснуть, пока не поговорю с тобой. Это глупо? Просто... мне нравится заканчивать свой день с тобой."
+	"app_evt_romantic_night_dialogue": "Ты ещё не спишь? ...Я тоже. Не могла уснуть, пока не поговорю с тобой. Это глупо? Просто... мне нравится заканчивать свой день с тобой.",
+	"app_mem_sample_hello": "Привет!",
+	"app_mem_sample_message": "Мне нравится хайкинг.",
+	"app_mem_sample_new_memory": "Пользователь любит хайкинг.",
+	"app_mem_sample_plain_text": "Расскажи подробнее о своём дне.",
+	"app_mem_sample_preamble": "Звучит весело!"
 }

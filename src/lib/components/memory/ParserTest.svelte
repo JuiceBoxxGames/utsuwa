@@ -4,15 +4,14 @@
 	import { characterStore } from '$lib/stores/character.svelte';
 	import { m } from '$lib/paraglide/messages';
 
-	let message = $state('I enjoy hiking.');
-	const firstSample =
-		'That sounds fun!\n```json\n{"mood_change":{"emotion":"happy","intensity_delta":5},"new_memory":"The user enjoys hiking."}\n```';
+	let message = $state(m.app_mem_sample_message());
+	const firstSample = `${m.app_mem_sample_preamble()}\n\`\`\`json\n{"mood_change":{"emotion":"happy","intensity_delta":5},"new_memory":"${m.app_mem_sample_new_memory()}"}\n\`\`\``;
 	let response = $state(firstSample);
 	let result = $state('');
 	const samples = [
 		{ label: m.app_mem_sample_memory_mood(), text: firstSample },
-		{ label: m.app_mem_sample_plain(), text: 'Tell me more about your day.' },
-		{ label: m.app_mem_sample_malformed(), text: 'Hello!\n```json\n{"mood_change":\n```' }
+		{ label: m.app_mem_sample_plain(), text: m.app_mem_sample_plain_text() },
+		{ label: m.app_mem_sample_malformed(), text: `${m.app_mem_sample_hello()}\n\`\`\`json\n{"mood_change":\n\`\`\`` }
 	];
 	function parse() {
 		try {

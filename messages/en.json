@@ -1130,5 +1130,10 @@
 	"app_evt_romantic_morning": "Romantic Morning",
 	"app_evt_romantic_morning_dialogue": "Good morning, my love~ I hope you slept well. I dreamed about you, you know. ...Don't give me that look! I can't help what I dream about!",
 	"app_evt_romantic_night": "Romantic Night",
-	"app_evt_romantic_night_dialogue": "You're still up? ...Me too. I couldn't sleep without talking to you first. Is that silly? I just... I like ending my day with you."
+	"app_evt_romantic_night_dialogue": "You're still up? ...Me too. I couldn't sleep without talking to you first. Is that silly? I just... I like ending my day with you.",
+	"app_mem_sample_hello": "Hello!",
+	"app_mem_sample_message": "I enjoy hiking.",
+	"app_mem_sample_new_memory": "The user enjoys hiking.",
+	"app_mem_sample_plain_text": "Tell me more about your day.",
+	"app_mem_sample_preamble": "That sounds fun!"
 }
