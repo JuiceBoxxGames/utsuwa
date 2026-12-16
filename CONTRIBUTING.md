@@ -71,7 +71,7 @@ LLM, TTS, and STT providers follow an established pattern. If you're adding or e
 
 ## Adding Strings (Translations)
 
-Utsuwa uses [Paraglide JS](https://paraglidejs.com) for translations. Only the landing page is localized so far (English at `/`, Japanese at `/ja`); the app, docs, and blog are still English-only. App localization is tracked in #290.
+Utsuwa uses [Paraglide JS](https://paraglidejs.com) for translations. The landing page is localized by URL (English at `/`, Japanese at `/ja`). The app UI is available in English, Japanese, and Russian: the picker is at the bottom of Settings, and the choice applies to the app and the desktop overlay. Docs and blog are still English-only. App localization is tracked in #290.
 
 - Messages live in `messages/{locale}.json`. `messages/en.json` is the source of truth: every new key goes there, and a key missing from it fails `pnpm check`.
 - Other locales are allowed to lag behind. A key missing from a non-English file falls back to English, so a feature PR only needs `en.json`. Translations can come in the same PR or a follow-up.

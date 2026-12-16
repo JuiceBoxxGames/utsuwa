@@ -164,7 +164,7 @@
 			{#if phase === 'dialogue' && scene.dialogue}
 				<div class="scene-dialogue">
 					<div class="speaker-name">{speakerName}</div>
-					<p class="dialogue-text">"{dialogueText}"</p>
+					<p class="dialogue-text">{m.app_ui_quoted({ text: dialogueText ?? '' })}</p>
 					{#if !scene.choices || scene.choices.length === 0}
 						<button class="btn btn-primary" onclick={advance}>{m.app_ui_continue()}</button>
 					{/if}
@@ -175,7 +175,7 @@
 			{#if phase === 'choices' && scene.choices}
 				<div class="scene-choices">
 					<div class="speaker-name">{speakerName}</div>
-					<p class="dialogue-text">"{dialogueText}"</p>
+					<p class="dialogue-text">{m.app_ui_quoted({ text: dialogueText ?? '' })}</p>
 					<ChoiceDialog choices={displayChoices} onSelect={handleChoice} />
 				</div>
 			{/if}
@@ -185,10 +185,10 @@
 				<div class="scene-response">
 					<div class="your-choice">
 						<span class="choice-label">{m.app_ui_you_said()}</span>
-						<p class="choice-text">"{selectedChoice.text}"</p>
+						<p class="choice-text">{m.app_ui_quoted({ text: selectedChoice.text })}</p>
 					</div>
 					<div class="speaker-name">{speakerName}</div>
-					<p class="dialogue-text">"{selectedChoice.response}"</p>
+					<p class="dialogue-text">{m.app_ui_quoted({ text: selectedChoice.response })}</p>
 					<button class="btn btn-primary" onclick={advance}>{m.app_ui_continue()}</button>
 				</div>
 			{/if}

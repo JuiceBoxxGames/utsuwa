@@ -372,15 +372,15 @@
 							{m.app_ui_thumb_no_tool_before()}
 							<code>fetch_file_from_url</code>
 							{m.app_ui_thumb_no_tool_after()}
-							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>.
+							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>{m.app_ui_thumb_end()}
 						{:else if fetchCap.blocked}
 							<code>fetch_file_from_url</code>
 							{m.app_ui_thumb_blocked_mid()}
 							<code>PUBLIC_MCP_CONFIRM_TOOLS</code>{m.app_ui_thumb_blocked_after()}
-							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>.
+							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>{m.app_ui_thumb_end()}
 						{:else if fetchCap.asksFirst}
 							{m.app_ui_thumb_ask_before_on()}
-							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>.
+							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>{m.app_ui_thumb_end()}
 						{:else}
 							{m.app_ui_thumb_missing_before()}
 							<button type="button" class="thumb-retry" onclick={retryPreviews}>{m.app_ui_thumb_retry()}</button>
