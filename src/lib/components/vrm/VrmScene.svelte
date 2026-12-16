@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { type ChatFrame } from './chat-framing';
+	import { m } from '$lib/paraglide/messages';
 	import { Canvas } from '@threlte/core';
 	import { XR } from '@threlte/xr';
 	import { WebGLRenderer, SRGBColorSpace, NoToneMapping } from 'three';
@@ -93,8 +94,8 @@
 		</Canvas>
 	{:else if webglError}
 		<div class="vrm-scene-fallback">
-			<p>WebGL is unavailable on this device or browser.</p>
-			<button onclick={() => window.location.reload()}>Reload</button>
+			<p>{m.app_ui_webgl_unavailable()}</p>
+			<button onclick={() => window.location.reload()}>{m.app_ui_reload()}</button>
 		</div>
 	{/if}
 </div>

@@ -8,6 +8,7 @@
 		forgetKeepsakeImage,
 		type KeepsakeRecord
 	} from '$lib/services/storage/keepsakes';
+	import { m } from '$lib/paraglide/messages';
 
 	interface Props {
 		onClose: () => void;
@@ -72,7 +73,7 @@
 
 	function groupLabel(ms: number): string {
 		const week = 7 * 24 * 60 * 60 * 1000;
-		if (Date.now() - ms < week) return 'This week';
+		if (Date.now() - ms < week) return m.app_photo_this_week();
 		return new Date(ms).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
 	}
 
@@ -127,24 +128,24 @@
  <Dialog.Content>
  {#snippet child({ props })}
  <div {...props} class="board ui-dialog">
-  <Dialog.Title class="sr-only">Photoboard</Dialog.Title>
-  <Dialog.Description class="sr-only">Photos you've shared with your companion.</Dialog.Description>
+  <Dialog.Title class="sr-only">{m.app_photo_title()}</Dialog.Title>
+  <Dialog.Description class="sr-only">{m.app_photo_desc()}</Dialog.Description>
 		<div class="board-header">
 			<h2>
-				Things you've shown her{#if items.length}<span class="ui-badge">{items.length}</span>{/if}
+				{m.app_photo_heading()}{#if items.length}<span class="ui-badge">{items.length}</span>{/if}
 			</h2>
-			<button class="btn btn-ghost btn-icon" onclick={onClose} aria-label="Close">
+			<button class="btn btn-ghost btn-icon" onclick={onClose} aria-label={m.app_photo_close()}>
 				<Icon name="x" size={16} />
 			</button>
 		</div>
 
 		{#if loading}
-			<div class="board-empty"><span>Loading…</span></div>
+			<div class="board-empty"><span>{m.app_photo_loading()}</span></div>
 		{:else if items.length === 0}
 			<div class="board-empty">
 				<Icon name="camera" size={40} />
-				<p>Nothing on the board yet.</p>
-				<span>Show her a photo and she'll keep it here.</span>
+				<p>{m.app_photo_empty()}</p>
+				<span>{m.app_photo_empty_hint()}</span>
 			</div>
 		{:else}
 			<div class="board-wall">
@@ -153,11 +154,11 @@
 					<div class="section-photos">
 						{#each section.items as item, i (item.id)}
 							<div class="photo-card" style="--rot: {ROTATIONS[i % ROTATIONS.length]}deg">
-								<button class="photo-btn" onclick={(event) => { event.currentTarget.focus(); void openLightbox(item); }} aria-label="View photo">
+								<button class="photo-btn" onclick={(event) => { event.currentTarget.focus(); void openLightbox(item); }} aria-label={m.app_photo_view()}>
 									<img src={item.url} alt="" loading="lazy" />
 								</button>
 								<div class="caption">{shortDate(item.createdAt)}</div>
-								<button class="forget-btn" aria-label="Forget this" onclick={() => forget(item.id)}>
+								<button class="forget-btn" aria-label={m.app_photo_forget()} onclick={() => forget(item.id)}>
 									<Icon name="x" size={12} />
 								</button>
 							</div>
@@ -179,12 +180,12 @@
  <Dialog.Portal><Dialog.Content>
  {#snippet child({ props })}
  <div {...props} class="lightbox">
-  <Dialog.Title class="sr-only">Photo</Dialog.Title>
-  <Dialog.Description class="sr-only">Flip the photo to see its note.</Dialog.Description>
-		<button class="lb-close btn btn-secondary btn-icon" onclick={closeLightbox} aria-label="Close">
+  <Dialog.Title class="sr-only">{m.app_photo_lightbox_title()}</Dialog.Title>
+  <Dialog.Description class="sr-only">{m.app_photo_flip_desc()}</Dialog.Description>
+		<button class="lb-close btn btn-secondary btn-icon" onclick={closeLightbox} aria-label={m.app_photo_close()}>
 			<Icon name="x" size={18} />
 		</button>
-		<button class="flip-card" class:flipped onclick={() => (flipped = !flipped)} aria-label="Flip photo">
+		<button class="flip-card" class:flipped onclick={() => (flipped = !flipped)} aria-label={m.app_photo_flip()}>
 			<div class="flip-inner">
 				<div class="flip-front">
 					{#if selectedFullUrl}<img src={selectedFullUrl} alt="" />{/if}
@@ -195,13 +196,13 @@
 						{#if photo.note}
 							<p class="back-note">“{photo.note}”</p>
 						{:else}
-							<p class="back-empty">She hasn't said much about this one… yet.</p>
+							<p class="back-empty">{m.app_photo_no_note()}</p>
 						{/if}
 					</div>
 				</div>
 			</div>
 		</button>
-		<div class="lb-hint">Click the photo to flip it over</div>
+		<div class="lb-hint">{m.app_photo_flip_hint()}</div>
 	</div>
  {/snippet}</Dialog.Content></Dialog.Portal>
  </Dialog.Root>

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { rangeProgress } from '$lib/utils/range-progress';
+	import { m } from '$lib/paraglide/messages';
 	import { Icon } from '$lib/components/ui';
 	import {
 		displayStore,
@@ -16,6 +17,27 @@
 
 	// Transparent is a photo-capture concept; the scene picker skips it
 	const SCENE_PRESETS = BACKGROUND_PRESETS.filter((p) => !p.photoOnly);
+
+	// Preset names live in the shared background library, so the panel supplies
+	// the translated label for each known preset.
+	const BG_LABEL: Record<string, () => string> = {
+		default: m.app_ui_default,
+		white: m.app_ui_bg_white,
+		black: m.app_ui_bg_black,
+		mist: m.app_ui_bg_mist,
+		blossom: m.app_ui_bg_blossom,
+		lagoon: m.app_ui_bg_lagoon,
+		sakura: m.app_ui_bg_sakura,
+		peach: m.app_ui_bg_peach,
+		lavender: m.app_ui_bg_lavender,
+		dots: m.app_ui_bg_dots,
+		hearts: m.app_ui_bg_hearts,
+		sparkles: m.app_ui_bg_sparkles,
+		stripes: m.app_ui_bg_stripes,
+		gingham: m.app_ui_bg_gingham
+	};
+	const presetLabel = (preset: { id: string; label: string }) =>
+		BG_LABEL[preset.id]?.() ?? preset.label;
 
 	interface Props {
 		onclose: () => void;
@@ -38,7 +60,7 @@
 
 	// Hand focus back to the button that opened the panel, in the app and the overlay
 	function close() {
-		const trigger = document.querySelector<HTMLElement>('button[aria-label="Camera settings"][aria-expanded="true"]');
+		const trigger = document.querySelector<HTMLElement>(`button[aria-label="${m.app_overlay_camera_settings()}"][aria-expanded="true"]`);
 		onclose();
 		trigger?.focus();
 	}
@@ -58,7 +80,7 @@
 			await displayStore.setCustomBackgroundImage(file);
 			uploadError = '';
 		} catch (e) {
-			uploadError = e instanceof Error ? e.message : "Couldn't use that image.";
+			uploadError = e instanceof Error ? e.message : m.app_ui_couldnt_use_image();
 			clearTimeout(uploadErrorTimer);
 			uploadErrorTimer = setTimeout(() => (uploadError = ''), 4000);
 		}
@@ -66,10 +88,10 @@
 </script>
 
 <!-- svelte-ignore a11y_no_noninteractive_element_interactions -->
-<div class="camera-panel" role="dialog" aria-label="Camera settings" tabindex="-1" onkeydown={handleKeydown}>
+<div class="camera-panel" role="dialog" aria-label={m.app_overlay_camera_settings()} tabindex="-1" onkeydown={handleKeydown}>
 	<div class="panel-header">
-		<h2 class="panel-title">Camera</h2>
-		<button class="btn btn-ghost btn-icon" onclick={close} aria-label="Close camera settings">
+		<h2 class="panel-title">{m.app_overlay_camera()}</h2>
+		<button class="btn btn-ghost btn-icon" onclick={close} aria-label={m.app_ui_close_camera_settings()}>
 			<Icon name="x" size={14} />
 		</button>
 	</div>
@@ -77,7 +99,7 @@
 	<div class="group">
 		<label class="control">
 			<span class="control-label">
-				Zoom
+				{m.app_ui_zoom()}
 				<span class="control-value">{cam.zoom.toFixed(2)}×</span>
 			</span>
 			<input
@@ -92,7 +114,7 @@
 
 		<label class="control">
 			<span class="control-label">
-				Height
+				{m.app_ui_height()}
 				<span class="control-value">{cam.height > 0 ? '+' : ''}{(cam.height * 100).toFixed(0)} cm</span>
 			</span>
 			<input
@@ -107,7 +129,7 @@
 
 		<label class="control">
 			<span class="control-label">
-				Horizontal pan
+				{m.app_ui_horizontal_pan()}
 				<span class="control-value">{cam.panX > 0 ? '+' : ''}{(cam.panX * 100).toFixed(0)} cm</span>
 			</span>
 			<input
@@ -122,7 +144,7 @@
 
 		<label class="control">
 			<span class="control-label">
-				Field of view
+				{m.app_ui_field_of_view()}
 				<span class="control-value">{cam.fov.toFixed(0)}°</span>
 			</span>
 			<input
@@ -136,13 +158,13 @@
 		</label>
 
 		<button class="btn btn-secondary" onclick={() => displayStore.resetCamera(profile)} disabled={isDefault}>
-			Reset camera
+			{m.app_ui_reset_camera()}
 		</button>
 	</div>
 
 	{#if profile === 'main'}
 		<div class="group" role="group" aria-labelledby="camera-bg-label">
-			<h3 class="group-label" id="camera-bg-label">Background</h3>
+			<h3 class="group-label" id="camera-bg-label">{m.app_ui_background()}</h3>
 			<div class="swatches">
 				{#each SCENE_PRESETS as preset (preset.id)}
 					<button
@@ -150,8 +172,8 @@
 						aria-pressed={displayStore.sceneBackground.type === preset.bg.type &&
 							displayStore.sceneBackground.value === preset.bg.value}
 						style:background={presetSwatch(preset)}
-						title={preset.label}
-						aria-label={preset.label}
+						title={presetLabel(preset)}
+						aria-label={presetLabel(preset)}
 						onclick={() => displayStore.setSceneBackground(preset.bg)}
 					></button>
 				{/each}
@@ -161,14 +183,14 @@
 						class="swatch"
 						aria-pressed={displayStore.activeBackgroundImage !== null}
 						style:background={`url("${image.url}") center / cover`}
-						title="Your image"
-						aria-label="Your image"
+						title={m.app_ui_your_image()}
+						aria-label={m.app_ui_your_image()}
 						onclick={() => displayStore.setSceneBackground({ type: 'image', value: image.id })}
 					></button>
 					<button
 						class="swatch swatch-action"
-						title="Remove image"
-						aria-label="Remove background image"
+						title={m.app_ui_remove_image()}
+						aria-label={m.app_ui_remove_background_image()}
 						onclick={() => displayStore.clearCustomBackgroundImage()}
 					>
 						<Icon name="x" size={14} />
@@ -176,8 +198,8 @@
 				{/if}
 				<button
 					class="swatch swatch-action"
-					title="Upload image"
-					aria-label="Upload background image"
+					title={m.app_ui_upload_image()}
+					aria-label={m.app_ui_upload_background_image()}
 					onclick={() => fileInput?.click()}
 				>
 					<Icon name="upload" size={14} />
@@ -197,13 +219,13 @@
 	{/if}
 
 	<div class="group">
-		<h3 class="group-label">Physics</h3>
+		<h3 class="group-label">{m.app_ui_physics()}</h3>
 		<label class="control">
 			<span class="control-label">
-				Movement intensity
+				{m.app_ui_movement_intensity()}
 				<span class="control-value">
 					{displayStore.physicsIntensity === PHYSICS_INTENSITY_DEFAULT
-						? 'Default'
+						? m.app_ui_default()
 						: `${displayStore.physicsIntensity.toFixed(2)}x`}
 				</span>
 			</span>
@@ -216,8 +238,8 @@
 				oninput={(e) => displayStore.setPhysicsIntensity(parseFloat(e.currentTarget.value))}
 			/>
 			<span class="range-ends" aria-hidden="true">
-				<span>Subtle</span>
-				<span>Lively</span>
+				<span>{m.app_ui_subtle()}</span>
+				<span>{m.app_ui_lively()}</span>
 			</span>
 		</label>
 	</div>

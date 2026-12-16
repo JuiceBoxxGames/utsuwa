@@ -349,6 +349,8 @@
 				scene={events.generatedScene ?? events.activeEvent.scene}
 				pending={events.pending}
 				eventName={events.activeEvent.name}
+				eventId={events.activeEvent.id}
+				translate={!events.generatedScene}
 				eventType={events.activeEvent.type}
 				companionName={personaStore.activeCard.name}
 				onComplete={events.complete}
