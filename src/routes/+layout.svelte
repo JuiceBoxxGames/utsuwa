@@ -13,6 +13,7 @@
 	import { migrateLegacyElevenLabsVoice } from '$lib/services/tts/legacy-voice-migration';
 	import { isDesktopBuild } from '$lib/services/platform/platform';
 	import { SITE_URL } from '$lib/config/site';
+	import { getLocale } from '$lib/paraglide/runtime';
 
 	let { children } = $props();
 
@@ -76,7 +77,11 @@
 	}
 
 	onMount(() => {
-		const onStorage = (event: StorageEvent) => { if (event.key === 'colorMode' || event.key === null) syncTheme(); };
+		const onStorage = (event: StorageEvent) => {
+			if (event.key === 'colorMode' || event.key === null) syncTheme();
+			// The overlay window shares storage with the app, so follow its language switch
+			if (event.key === 'PARAGLIDE_LOCALE' && !isMarketingRoute(location.hostname, location.pathname)) location.reload();
+		};
 		window.addEventListener('storage', onStorage);
 		let disposed = false;
 		let unlisten: (() => void) | undefined;
@@ -87,6 +92,13 @@
 			if (disposed) stop(); else unlisten = stop;
 		}).catch(error => console.error('Could not listen for overlay navigation', error));
 		return () => { disposed = true; unlisten?.(); window.removeEventListener('storage', onStorage); };
+	});
+
+	// The server only sets <html lang> for marketing pages; the app picks its
+	// locale on the client. Japanese needs this to get Japanese glyph shapes.
+	$effect(() => {
+		void page.url.pathname;
+		document.documentElement.lang = getLocale();
 	});
 
 	// Bounce the desktop app off the landing route into the app itself.
