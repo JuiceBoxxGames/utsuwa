@@ -103,6 +103,7 @@
 - **Memory Inspector**: View, search, add, and delete facts in Settings > Memory. Inspect saved turns, session summaries, character state, and sample response parsing without changing engine behavior.
 - **Memory Graph**: Interactive visualization showing how memories connect semantically
 - **Data Export/Import**: Download your data as a save file, restore anytime
+- **Languages**: English, Japanese, and Russian, picked from the language menu in Settings. The desktop overlay follows the same choice
 - **Theming**: Light, dark, or system color mode in a restrained ink palette shared by the app, docs, and website
 - **Desktop App** *(beta)*: Native desktop app for macOS, Windows, and Linux with transparent overlay mode, so your companion floats on your desktop
 
