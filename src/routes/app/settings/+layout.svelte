@@ -7,7 +7,7 @@
 	import { localPath } from '$lib/config/links';
 	import { mcpStore } from '$lib/stores/mcp.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
-	import { getLocale, locales, setLocale } from '$lib/paraglide/runtime';
+	import { getLocale, setLocale } from '$lib/paraglide/runtime';
 	import { m } from '$lib/paraglide/messages';
 
 	let { children } = $props();
@@ -119,14 +119,28 @@
 	@media (max-width: 1023px) and (min-width: 768px) { .sidebar { width: 200px; } .settings-content { padding: 20px; } }
 	@media (max-width: 767px) {
 		.settings-layout { flex-direction: column; }
-		.sidebar { width: 100%; padding: 0 8px 6px; border-right: 0; border-bottom: 1px solid var(--t3-sidebar-border); }
-		.sidebar-brand { height: 44px; width: max-content; }
-		.settings-search { position: absolute; top: 6px; right: 12px; width: min(210px, 58vw); margin: 0; }
-		.nav { flex-direction: row; overflow-x: auto; scrollbar-width: none; }
+		.sidebar {
+			display: grid;
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			align-items: center;
+			width: 100%;
+			padding: 4px 8px 6px;
+			border-right: 0;
+			border-bottom: 1px solid var(--t3-sidebar-border);
+		}
+		.sidebar-brand { height: 44px; min-width: 44px; }
+		.settings-search { min-width: 0; margin: 0 6px 0 0; }
+		.nav { grid-column: 1 / -1; flex-direction: row; overflow-x: auto; scrollbar-width: none; }
 		.nav-item { flex-shrink: 0; white-space: nowrap; min-height: 44px; }
-		.sidebar-footer { display: none; }
+		.sidebar-footer { grid-area: 1 / 3; padding: 0; margin: 0; }
+		.locale-picker { padding: 0; }
+		.locale-picker :global(.ui-select-trigger) { min-height: 44px; }
+		.back-button, .settings-search kbd { display: none; }
 		.settings-topbar { min-height: 44px; padding: 0 16px; font-size: 13px; }
 		.settings-content { padding: 8px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
 		.settings-search input { font-size: 16px; }
+	}
+	@media (max-width: 460px) {
+		.sidebar-brand span { display: none; }
 	}
 </style>
