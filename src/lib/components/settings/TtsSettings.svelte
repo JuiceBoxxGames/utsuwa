@@ -4,6 +4,7 @@
 	import { getTTSProvider } from '$lib/services/providers/registry';
 	import { ProviderDropdown, ModelDropdown } from '$lib/components/ui';
 	import OmniVoiceSettings from './OmniVoiceSettings.svelte';
+	import OpenAIVoice from './OpenAIVoice.svelte';
 	import SettingsSection from './SettingsSection.svelte';
 	import { checkTTSProviderHealth } from '$lib/services/providers/health-check';
 	import type { TtsSettingsState } from '$lib/stores/ai-services-settings.svelte';
@@ -59,6 +60,10 @@
 							disabledMessage={m.app_onb_enter_key_first()}
 						/>
 					</div>
+				{/if}
+
+				{#if provider?.id === 'openai-tts'}
+					<OpenAIVoice {state} />
 				{/if}
 
 				{#if provider?.id === 'elevenlabs' || provider?.id === 'fish-audio'}

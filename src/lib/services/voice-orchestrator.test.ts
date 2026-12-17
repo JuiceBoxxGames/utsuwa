@@ -60,7 +60,9 @@ globalThis.AudioContext = MockAudioContext;
 import { VoiceOrchestrator, resolveSegmentVoice, type SpeechSegment } from './voice-orchestrator.ts';
 import type { TTSOptions } from './tts/index.ts';
 
-const baseOptions: TTSOptions = { provider: 'openai-tts', apiKey: 'test-key' };
+// Use the OpenAI-compatible local path for synthetic voice IDs and mocked
+// HTTP replies. These scheduler tests must still run after TTS-1 retires.
+const baseOptions: TTSOptions = { provider: 'local-tts' };
 
 function mockFetchResponse() {
 	return Promise.resolve({

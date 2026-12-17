@@ -60,7 +60,7 @@ const config = {
 						'media-src': ['self', 'data:', 'blob:'],
 						'font-src': ['self', 'data:'],
 						// 'ipc:' + 'http://ipc.localhost' are Tauri v2's invoke() transport.
-						'connect-src': ['self', 'https:', 'http:', 'data:', 'blob:', 'ipc:', 'http://ipc.localhost'],
+						'connect-src': ['self', 'https:', 'http:', 'wss://api.openai.com', 'data:', 'blob:', 'ipc:', 'http://ipc.localhost'],
 						'worker-src': ['self', 'blob:'],
 						'object-src': ['none'],
 						'base-uri': ['self']

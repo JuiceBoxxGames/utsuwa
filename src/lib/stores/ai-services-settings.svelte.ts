@@ -2,6 +2,7 @@ import { modulesStore } from '$lib/stores/modules.svelte';
 import { settingsStore } from '$lib/stores/settings.svelte';
 import { getLLMProvider, getTTSProvider } from '$lib/services/providers/registry';
 import { defaultVoiceForProvider } from '$lib/services/tts/provider-utils';
+import { openAISpeechModels, openAISpeechNotice, REALTIME_SPEECH_MODEL } from '$lib/services/tts/openai-speech';
 import type { ConsciousnessSettings, SpeechSettings } from '$lib/services/modules/settings';
 import {
 	fetchModels,
@@ -262,7 +263,12 @@ export type LlmSettingsState = ReturnType<typeof createLlmSettingsState>;
  * Shared reactive state for the TTS settings page.
  */
 export function createTtsSettingsState() {
-	const speechSettings = $derived(modulesStore.getModuleSettings('speech'));
+	const speechSettings = $derived.by(() => {
+		const saved = modulesStore.getModuleSettings('speech');
+		if (saved.activeProvider !== 'openai-tts' || saved.activeModel) return saved;
+		// Display the same implicit model as the speech client without rewriting a saved profile.
+		return { ...saved, activeModel: settingsStore.getProviderConfig('openai-tts').modelId || 'tts-1' };
+	});
 	const isTTSEnabled = $derived.by(() => modulesStore.isModuleEnabled('speech'));
 
 	let ttsIsLoading = $state(false);
@@ -280,7 +286,16 @@ export function createTtsSettingsState() {
 		return provider?.models ?? [];
 	});
 
-	const ttsModels = $derived(ttsDynamicModels ?? staticTTSModels);
+	const openAINotice = $derived(speechSettings.activeProvider === 'openai-tts'
+		? openAISpeechNotice(speechSettings.activeModel, speechSettings.activeVoiceId)
+		: null);
+	const ttsModels = $derived.by(() => {
+		if (speechSettings.activeProvider !== 'openai-tts') return ttsDynamicModels ?? staticTTSModels;
+		// Older caches filtered out every id that didn't contain "tts".
+		const available = ttsDynamicModels?.some((m) => m.id === REALTIME_SPEECH_MODEL)
+			? ttsDynamicModels : undefined;
+		return openAISpeechModels(available);
+	});
 
 	const ttsHasApiKey = $derived.by(() => {
 		const providerId = speechSettings.activeProvider;
@@ -311,6 +326,8 @@ export function createTtsSettingsState() {
 			onSuccess: (models) => {
 				ttsIsLoading = false;
 				ttsDynamicModels = models;
+				// Refreshing a key must not switch a saved profile to a different API.
+				if (targetProvider === 'openai-tts') return;
 				const currentModel = speechSettings.activeModel;
 				const nextModel = selectDefaultModel(models, currentModel);
 				if (nextModel !== currentModel) {
@@ -335,6 +352,7 @@ export function createTtsSettingsState() {
 	const debouncedFetchTTSModels = debounce(fetchTTSModels, 300);
 
 	function handleTTSProviderChange(providerId: string) {
+		if (providerId === speechSettings.activeProvider) return;
 		modulesStore.setModuleSetting('speech', 'activeProvider', providerId);
 		const provider = getTTSProvider(providerId);
 
@@ -396,6 +414,9 @@ export function createTtsSettingsState() {
 		},
 		get ttsModels() {
 			return ttsModels;
+		},
+		get openAINotice() {
+			return openAINotice;
 		},
 		get ttsHasApiKey() {
 			return ttsHasApiKey;

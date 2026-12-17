@@ -8,6 +8,7 @@ import {
 } from './local-endpoints.ts';
 import { CHAT_MODEL_FILTERS, DEFAULT_MODELS_BASE_URLS } from './provider-defaults.ts';
 import { browserOrigin, providerFetch } from '../platform/provider-fetch.ts';
+import { openAISpeechModels } from '../tts/openai-speech.ts';
 import { addLMStudioVision, addOllamaVision, reportedVision, type FetchJson } from './vision.ts';
 
 interface ModelInfo {
@@ -185,18 +186,14 @@ export async function fetchModelsDirect(
 			}
 			case 'openai-tts': {
 				if (!apiKey) throw new Error('API key required');
-				const res = await providerFetch(`${cleanBaseUrl}/models`, {
+				const res = await providerFetch(`${DEFAULT_MODELS_BASE_URLS['openai-tts']}/models`, {
 					headers: { Authorization: `Bearer ${apiKey}` },
+					redirect: 'error',
 					signal
 				});
 				if (!res.ok) throw new Error(`Failed to fetch models: HTTP ${res.status}`);
 				const data = await res.json();
-				models = data.data
-					.filter((m: { id: string }) => m.id.includes('tts'))
-					.map((m: { id: string }) => ({
-						id: m.id,
-						name: normalizeModelName(m.id, 'openai-tts')
-					}));
+				models = openAISpeechModels(data.data);
 				break;
 			}
 			default:

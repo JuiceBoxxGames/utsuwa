@@ -2,6 +2,7 @@
 // HTTP plugin, which runs in Rust, so a provider's CORS policy can't block it.
 // The web build keeps the browser's own fetch.
 import { isTauri } from '@tauri-apps/api/core';
+import type { ClientOptions } from '@tauri-apps/plugin-http';
 
 export const providerFetch: typeof fetch = async (input, init) => {
 	if (!isTauri()) return fetch(input, init);
@@ -13,10 +14,12 @@ export const providerFetch: typeof fetch = async (input, init) => {
 // on Windows), and Ollama's default allowlist rejects it. An empty Origin makes
 // the plugin drop the header (needs its unsafe-headers feature), so the app
 // talks to providers like any other native client.
-export function withoutOrigin(init: RequestInit | undefined): RequestInit {
+export function withoutOrigin(init: RequestInit | undefined): RequestInit & ClientOptions {
 	const headers = new Headers(init?.headers);
 	headers.set('Origin', '');
-	return { ...init, headers };
+	// The Rust HTTP client uses maxRedirections instead of Request.redirect.
+	const redirects = init?.redirect === 'error' ? { maxRedirections: 0 } : {};
+	return { ...init, ...redirects, headers };
 }
 
 /** The origin a provider sees, for CORS hints. Desktop requests carry none. */

@@ -58,6 +58,16 @@ test('buildTTSOptions leaves the OmniVoice fields off other providers', () => {
 	}
 });
 
+test('a Realtime reading never inherits a local voice or alternate language', () => {
+	const options = buildTTSOptions(
+		{ ...speech, activeModel: 'gpt-realtime-2.1-mini', activeVoiceId: 'ash' },
+		'openai-tts', { apiKey: 'key', baseUrl: 'https://wrong.example' }, undefined
+	);
+	assert.deepEqual(options, {
+		provider: 'openai-tts', model: 'gpt-realtime-2.1-mini', voiceId: 'ash', speed: 1.1, apiKey: 'key'
+	});
+});
+
 test('buildTTSOptions adds the OmniVoice synthesis fields', () => {
 	const options = buildTTSOptions({ ...speech, altInstructions: '' }, 'omnivoice', {}, undefined);
 	assert.equal(options.instructions, 'warm');

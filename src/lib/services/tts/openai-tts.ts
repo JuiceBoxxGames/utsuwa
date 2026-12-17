@@ -1,5 +1,8 @@
 import { isTauri } from '@tauri-apps/api/core';
 import { browserOrigin, providerFetch } from '../platform/provider-fetch.ts';
+import { OPENAI_SPEECH_BASE } from '../providers/provider-defaults.ts';
+import { fetchRealtimeSpeech } from './openai-realtime.ts';
+import { openAISpeechNotice, REALTIME_SPEECH_MODEL } from './openai-speech.ts';
 import {
 	getSharedAudioContext,
 	type ITTSProvider,
@@ -15,10 +18,6 @@ import {
 	isLocalTTSProvider
 } from '../providers/local-endpoints.ts';
 import { providerErrorMessage, shouldProxyLocalTts } from './provider-utils.ts';
-
-function ensureTrailingSlash(url: string): string {
-	return url.endsWith('/') ? url : url + '/';
-}
 
 /**
  * Quote marks must never reach OmniVoice: measured against the live proxy,
@@ -217,13 +216,14 @@ export class OpenAITTS implements ITTSProvider {
 		this.isPlainLocal = this.isLocal && !this.isOmniVoice;
 		this.baseUrl = this.isLocal
 			? getTTSBaseUrl(options.provider, options.baseUrl)
-			: ensureTrailingSlash(options.baseUrl || 'https://api.openai.com/v1/');
+			: OPENAI_SPEECH_BASE + '/';
 
 		// Only OmniVoice takes a language hint per request.
 		this.capabilities = {
 			streaming: false,
 			emotion: false,
-			multilingual: this.isOmniVoice
+			multilingual: this.isOmniVoice,
+			clientSideSpeed: this.providerId === 'openai-tts' && this.model === REALTIME_SPEECH_MODEL
 		};
 	}
 
@@ -237,6 +237,18 @@ export class OpenAITTS implements ITTSProvider {
 	}
 
 	async fetchAudioBuffer(text: string, options?: StreamOptions): Promise<AudioBuffer> {
+		if (this.providerId === 'openai-tts') {
+			if (this.model === REALTIME_SPEECH_MODEL) {
+				return fetchRealtimeSpeech(
+					text, this.apiKey, options?.voiceId ?? this.voiceId, this.getAudioContext(), options?.signal
+				);
+			}
+			const notice = openAISpeechNotice(this.model, options?.voiceId ?? this.voiceId);
+			if (notice === 'retired') {
+				throw new Error('This OpenAI speech model has retired. Choose a new model in Settings > TTS.');
+			}
+			if (notice === 'voice') throw new Error('Choose a compatible voice in Settings > TTS.');
+		}
 		// Segments without any speakable character (a bare ".", an empty
 		// fragment) would only synthesise noise — skip the request entirely.
 		if (this.isOmniVoice && !hasSpeakableChar(sanitizeOmniVoiceInput(text))) {
@@ -366,6 +378,7 @@ export class OpenAITTS implements ITTSProvider {
 
 		const source = audioContext.createBufferSource();
 		source.buffer = audioBuffer;
+		if (this.capabilities.clientSideSpeed) source.playbackRate.value = this.speed;
 
 		const analyser = audioContext.createAnalyser();
 		analyser.fftSize = 256;

@@ -11,6 +11,7 @@ import {
 } from '$lib/services/tts/speech-compiler';
 import { stripLegacyTags } from '$lib/services/tts/chat-text';
 import { SpeechScheduler } from '$lib/services/tts/speech-scheduler';
+import { REALTIME_SPEECH_MODEL } from '$lib/services/tts/openai-speech';
 import { StreamingSpeechBuffer } from '$lib/services/tts/streaming-speech-buffer';
 import {
 	canSpeak,
@@ -74,7 +75,9 @@ function createTTSStore() {
 			return compileFromText(stripLegacyTags(text), primaryLang).segments;
 		}
 
-		const sentences = splitIntoSentences(text);
+		// Keep a short reply in one Realtime session, even if it has several sentences.
+		const singleReading = options.provider === 'openai-tts' && options.model === REALTIME_SPEECH_MODEL && text.length <= 320;
+		const sentences = singleReading ? [text] : splitIntoSentences(text);
 		return sentences.map((sentence) => ({ type: 'speak' as const, text: sentence, language: primaryLang }));
 	}
 

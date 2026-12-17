@@ -181,7 +181,7 @@ Fish Audio returns 402 when your account has no API credits for the chosen model
 
 1. **Voice IDs belong to one provider.** Switching providers resets the voice to that provider's first voice.
 2. **ElevenLabs and Fish Audio** take a voice id in **Voice ID**. For Fish Audio you can paste the voice's fish.audio link.
-3. **OpenAI TTS** always uses the Alloy voice.
+3. **OpenAI TTS** starts with Alloy. Pick a supported voice in Settings > TTS. If you used Fable, Nova or Onyx, choose a replacement when you [switch to Realtime](/docs/guides/voice-providers#openai-tts).
 4. **Speed** is set in the OmniVoice panel and carries over to other providers. Set it back to 1 if another voice sounds too fast or slow.
 
 ### Local TTS not speaking

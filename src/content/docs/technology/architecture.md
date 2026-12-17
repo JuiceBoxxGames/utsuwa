@@ -160,7 +160,7 @@ Text-to-speech runs after the reply is parsed. OmniVoice is the exception: it st
 
 **Providers:**
 - **ElevenLabs** (`elevenlabs.ts`), cloud, API key
-- **OpenAI TTS** (`openai-tts.ts`), cloud, API key
+- **OpenAI TTS** uses `openai-realtime.ts` for new setups. Web requests a short-lived credential through the server. Desktop requests it directly. The client sends a fixed script over a WebSocket and checks the transcript before handing 24 kHz PCM to the speech queue. Older profiles use `openai-tts.ts` until January 6, 2027.
 - **Fish Audio** (`fish-audio.ts`), cloud, API key. Its TTS endpoint sends no CORS headers, so web posts to `/api/tts/fish-audio` and desktop uses the Tauri HTTP plugin
 - **Local TTS**, any OpenAI-compatible `/v1/audio/speech` server such as Kokoro-FastAPI. Default `http://localhost:8880/v1/`
 - **OmniVoice**, the local proxy in `tools/omnivoice`. Default `http://localhost:8881/v1/`
@@ -287,12 +287,13 @@ The save file from `src/lib/db/export.ts` covers the Dexie character, facts, ses
 
 ### Server Routes and Gates
 
-The web build has five server routes. None of them store data.
+The web build uses these routes to reach providers.
 
 | Route | Purpose | Gate |
 |-------|---------|------|
 | `/api/chat` | Streams chat for cloud providers | URL guard |
 | `/api/providers/models` | Lists models for cloud providers | URL guard |
+| `/api/tts/openai-realtime` | Exchanges the OpenAI key and voice for a short-lived credential | Bearer key and supported voice |
 | `/api/tts/fish-audio` | Relays Fish Audio TTS to its fixed URL | None needed |
 | `/api/tts/local` | Relays Local TTS and OmniVoice speech | `ALLOW_LOCAL_PROVIDER_HOSTS=true` |
 | `/api/mcp/tools`, `/api/mcp/call` | MCP proxy | `MCP_ENABLED=server` |

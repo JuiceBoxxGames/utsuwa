@@ -169,9 +169,9 @@ export function getTTSProvider(options: TTSOptions): ITTSProvider {
 			break;
 
 		default:
-			// Fallback to OpenAI TTS for unsupported providers
-			console.warn(`TTS provider ${options.provider} not implemented, falling back to OpenAI TTS`);
-			currentProvider = new OpenAITTS(options);
+			// A profile from a different build may name an unavailable provider.
+			// Its key and reply must never be sent to another service.
+			throw new Error('Unknown speech provider. Choose a provider in Settings > TTS.');
 	}
 
 	currentOptions = { ...options };
