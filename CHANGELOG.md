@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.23.0] - 2026-12-16
+
+Utsuwa now speaks Japanese and Russian.
+
+### Added
+- **Languages:** pick English, 日本語, or Русский in Settings. The whole app follows your choice: onboarding, chat, every settings page, photo mode, reminders, the desktop overlay, and all 31 story moments. Story moments your companion writes themselves already follow the language you chat in ([#354](https://github.com/JuiceBoxxGames/utsuwa/pull/354), [#358](https://github.com/JuiceBoxxGames/utsuwa/pull/358), [#359](https://github.com/JuiceBoxxGames/utsuwa/pull/359), [#361](https://github.com/JuiceBoxxGames/utsuwa/pull/361), [#363](https://github.com/JuiceBoxxGames/utsuwa/pull/363)).
+- **Russian:** the full app translation, reviewed by a native speaker. Contributed by @elatroniks-sudo ([#354](https://github.com/JuiceBoxxGames/utsuwa/pull/354), [#358](https://github.com/JuiceBoxxGames/utsuwa/pull/358), [#359](https://github.com/JuiceBoxxGames/utsuwa/pull/359), [#361](https://github.com/JuiceBoxxGames/utsuwa/pull/361)).
+- **Japanese:** the full app translation, with Japanese quotation marks in story moments. It is machine-assisted, so corrections from Japanese readers are welcome ([#363](https://github.com/JuiceBoxxGames/utsuwa/pull/363)).
+
+### Changed
+- **OmniVoice:** the example server in `tools/omnivoice` now runs on audio.cpp instead of PyTorch. On a 12 GB card it uses about 1.3 GB of VRAM instead of 4.9 GB and starts speaking in under a second, which leaves room for a local language model on the same GPU. Utsuwa connects to it exactly as before; to switch, rebuild the container and download the GGUF model as described in the OmniVoice guide. Contributed by @dezihh ([#352](https://github.com/JuiceBoxxGames/utsuwa/pull/352)).
+- **Desktop:** Tauri 2.13 with its plugins updated in step ([#351](https://github.com/JuiceBoxxGames/utsuwa/pull/351)).
+- **Dependency updates:** Svelte, Tailwind 4.3.5, Pagefind 1.6, Inter 5.3, Wrangler, and serde_json ([#346](https://github.com/JuiceBoxxGames/utsuwa/pull/346), [#338](https://github.com/JuiceBoxxGames/utsuwa/pull/338), [#339](https://github.com/JuiceBoxxGames/utsuwa/pull/339), [#336](https://github.com/JuiceBoxxGames/utsuwa/pull/336), [#337](https://github.com/JuiceBoxxGames/utsuwa/pull/337), [#356](https://github.com/JuiceBoxxGames/utsuwa/pull/356)).
+
+### Fixed
+- **Languages:** the desktop overlay now uses your saved language and switches along with the main window, and the page language is set correctly, so Japanese text renders with Japanese character shapes and screen readers pick the right voice ([#362](https://github.com/JuiceBoxxGames/utsuwa/pull/362)).
+
 ## [0.22.0] - 2026-11-27
 
 A new look across the app, docs, and website, and your companion can now show you pictures.
