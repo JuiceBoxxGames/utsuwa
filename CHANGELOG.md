@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.23.1] - 2026-12-16
+
+### Fixed
+- Choosing a language in Settings now updates the web app and keeps your choice after a reload. The language menu is also available on phones.
+- The desktop app and its overlay both use your saved language when they open.
+
 ## [0.23.0] - 2026-12-16
 
 Utsuwa now speaks Japanese and Russian.
