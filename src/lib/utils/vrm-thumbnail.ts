@@ -1,3 +1,4 @@
+import { embeddedThumbnail, imageToDataUrl } from '../services/avatar/vrm-setup';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
 import {
@@ -16,43 +17,6 @@ import {
 function disposeRenderer(renderer: WebGLRenderer) {
 	renderer.dispose();
 	renderer.forceContextLoss();
-}
-
-function disposeVrm(vrm: VRM, scene: Scene) {
-	vrm.scene.traverse((obj: any) => {
-		if (obj.geometry?.dispose) obj.geometry.dispose();
-		if (obj.material) {
-			const materials = Array.isArray(obj.material) ? obj.material : [obj.material];
-			materials.forEach((mat: any) => {
-				if (mat?.map?.dispose) mat.map.dispose();
-				mat?.dispose?.();
-			});
-		}
-	});
-	scene.remove(vrm.scene);
-}
-
-// Same source as VrmModel: VRM 1.0 exposes an HTMLImageElement, 0.x a texture
-function getEmbeddedThumbnail(vrm: VRM): HTMLImageElement | undefined {
-	if (!vrm.meta) return undefined;
-	if (vrm.meta.metaVersion === '1') {
-		return (vrm.meta as any).thumbnailImage;
-	}
-	return (vrm.meta as any).texture?.image;
-}
-
-function embeddedThumbnailToDataUrl(image: HTMLImageElement): string | null {
-	try {
-		const canvas = document.createElement('canvas');
-		canvas.width = image.width || (image as any).naturalWidth || 256;
-		canvas.height = image.height || (image as any).naturalHeight || 256;
-		const ctx = canvas.getContext('2d');
-		if (!ctx) return null;
-		ctx.drawImage(image, 0, 0);
-		return canvas.toDataURL('image/png');
-	} catch {
-		return null;
-	}
 }
 
 // Drop the arms from the T-pose so fallback renders look natural
@@ -82,88 +46,55 @@ export async function generateVrmThumbnail(url: string): Promise<string | null> 
 		return plugin;
 	});
 
-	return new Promise((resolve) => {
-		loader.load(
-			url,
-			(gltf) => {
-				const vrm = gltf.userData.vrm as VRM;
+	let renderer: WebGLRenderer | undefined;
+	let vrm: VRM | undefined;
+	try {
+		const gltf = await loader.loadAsync(url);
+		vrm = gltf.userData.vrm;
+		if (!vrm) return null;
 
-				// Embedded thumbnail needs no rendering at all
-				const embedded = getEmbeddedThumbnail(vrm);
-				if (embedded) {
-					const dataUrl = embeddedThumbnailToDataUrl(embedded);
-					if (dataUrl) {
-						const scratch = new Scene();
-						scratch.add(vrm.scene);
-						disposeVrm(vrm, scratch);
-						resolve(dataUrl);
-						return;
-					}
-				}
-
-				// Fallback: offscreen render in a relaxed pose
-				const canvas = document.createElement('canvas');
-				canvas.width = 512;
-				canvas.height = 512;
-
-				const renderer = new WebGLRenderer({
-					canvas,
-					alpha: true,
-					antialias: true,
-					preserveDrawingBuffer: true
-				});
-				renderer.setSize(canvas.width, canvas.height, false);
-				renderer.setPixelRatio(1);
-
-				const scene = new Scene();
-				const camera = new PerspectiveCamera(35, 1, 0.01, 100);
-				scene.add(new AmbientLight(0xffffff, 0.8));
-				const directionalLight = new DirectionalLight(0xffffff, 0.8);
-				directionalLight.position.set(1, 1, 1);
-				scene.add(directionalLight);
-
-				try {
-					VRMUtils.removeUnnecessaryVertices(vrm.scene);
-
-					applyRelaxedPose(vrm);
-
-					// VRM 0.x models face away from +Z; 1.0 models already face the camera
-					if (vrm.meta?.metaVersion !== '1') {
-						vrm.scene.rotation.y = Math.PI;
-					}
-
-					scene.add(vrm.scene);
-
-					// Calculate bounding box and position camera
-					const box = new Box3().setFromObject(vrm.scene);
-					const center = box.getCenter(new Vector3());
-					const size = box.getSize(new Vector3());
-
-					// Position camera to frame the upper body/face
-					const headY = center.y + size.y * 0.25;
-					camera.position.set(0, headY, size.z * 2);
-					camera.lookAt(0, headY, 0);
-					camera.updateProjectionMatrix();
-
-					renderer.render(scene, camera);
-					const dataUrl = canvas.toDataURL('image/png');
-
-					disposeVrm(vrm, scene);
-					disposeRenderer(renderer);
-					resolve(dataUrl);
-				} catch (e) {
-					console.error('Error generating thumbnail:', e);
-					disposeRenderer(renderer);
-					resolve(null);
-				}
-			},
-			undefined,
-			(error) => {
-				console.error('Error loading VRM for thumbnail:', error);
-				resolve(null);
+		const image = embeddedThumbnail(vrm);
+		if (image) {
+			try {
+				const dataUrl = imageToDataUrl(image);
+				if (dataUrl) return dataUrl;
+			} catch {
+				// An unreadable embedded image can still have a renderable model.
 			}
-		);
-	});
+		}
+
+		const canvas = document.createElement('canvas');
+		canvas.width = canvas.height = 512;
+		renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true, preserveDrawingBuffer: true });
+		renderer.setSize(canvas.width, canvas.height, false);
+
+		const scene = new Scene();
+		const camera = new PerspectiveCamera(35, 1, 0.01, 100);
+		scene.add(new AmbientLight(0xffffff, 0.8));
+		const directionalLight = new DirectionalLight(0xffffff, 0.8);
+		directionalLight.position.set(1, 1, 1);
+		scene.add(directionalLight);
+
+		VRMUtils.removeUnnecessaryVertices(vrm.scene);
+		applyRelaxedPose(vrm);
+		if (vrm.meta?.metaVersion !== '1') vrm.scene.rotation.y = Math.PI;
+		scene.add(vrm.scene);
+
+		const box = new Box3().setFromObject(vrm.scene);
+		const center = box.getCenter(new Vector3());
+		const size = box.getSize(new Vector3());
+		const headY = center.y + size.y * 0.25;
+		camera.position.set(0, headY, size.z * 2);
+		camera.lookAt(0, headY, 0);
+		renderer.render(scene, camera);
+		return canvas.toDataURL('image/png');
+	} catch (error) {
+		console.warn('Could not generate avatar thumbnail:', error);
+		return null;
+	} finally {
+		if (renderer) disposeRenderer(renderer);
+		if (vrm) VRMUtils.deepDispose(vrm.scene);
+	}
 }
 
 /**
