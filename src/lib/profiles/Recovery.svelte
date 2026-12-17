@@ -5,8 +5,8 @@
 	import { DIRECTORY_SIGNAL } from '$lib/db/storage-inventory';
 	import { listBackups, type Snapshot } from './backup';
 	import { confirmRecovery, recoveryOptions } from './directory';
-	import { stageProfile } from './data';
-	import type { Profile } from './catalog';
+	import { discardProfile, stageProfile } from './data';
+	import { availableName, type Profile } from './catalog';
 
 	let options = $state.raw<Awaited<ReturnType<typeof recoveryOptions>>>();
 	let backups = $state.raw<Snapshot[]>([]);
@@ -30,16 +30,24 @@
 	async function recover(item: Profile | Snapshot) {
 		if (busy || !options) return;
 		busy = true;
+		let staged: Profile | undefined;
 		try {
-			const profile = 'entries' in item
-				? await stageProfile({ name: m.app_profile_copy({ name: item.profile.name }), backup: item.id })
-				: item;
-			await confirmRecovery(options, profile);
-			location.reload();
+			if ('entries' in item) {
+				staged = await stageProfile({
+					name: availableName(m.app_profile_copy({ name: item.profile.name }), options.profiles),
+					backup: item.id
+				});
+				await confirmRecovery(options, staged);
+			} else {
+				await confirmRecovery(options, item);
+			}
 		} catch {
+			if (staged) await discardProfile(staged.id).catch(() => {});
 			failed = true;
 			busy = false;
+			return;
 		}
+		location.reload();
 	}
 </script>
 

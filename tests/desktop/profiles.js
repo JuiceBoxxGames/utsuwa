@@ -8,7 +8,8 @@ if (window.top === window && location.protocol !== 'about:') {
 	const find = label => Array.from(document.querySelectorAll('button')).find(b =>
 		b.textContent.trim() === label || b.getAttribute('aria-label') === label);
 	async function until(read, description) {
-		for (let i = 0; i < 240; i++) {
+		const deadline = Date.now() + 40_000;
+		while (Date.now() < deadline) {
 			const ready = read();
 			if (ready) return ready;
 			const problem = document.querySelector('[role=alert]');
@@ -72,6 +73,7 @@ if (window.top === window && location.protocol !== 'about:') {
 			if (phase === 'original') {
 				await until(() => document.querySelector('.overlay-app'), 'overlay startup');
 				localStorage.setItem('probe-overlay', 'original');
+				await log('overlay ready');
 			} else {
 				const name = phase === 'added' ? 'Nori' : phase === 'restored' ? 'Tsuki copy' : 'Tsuki';
 				await active(name);
@@ -81,8 +83,10 @@ if (window.top === window && location.protocol !== 'about:') {
 		}
 		if (phase === 'original') {
 			await button('Add companion');
+			await log('original ready');
 			await waitOverlay('original');
 			await verify('');
+			await log('verified legacy data');
 			find('Add companion').click();
 			const field = await until(() => document.querySelector('.new-companion input.settings-field'), 'creation form');
 			field.value = 'Nori';
@@ -90,6 +94,7 @@ if (window.top === window && location.protocol !== 'about:') {
 			await until(() => !find('Create and switch')?.disabled && find('Create and switch'), 'enabled create');
 			localStorage.setItem('probe-stage', 'added');
 			find('Create and switch').click();
+			await log('requested create');
 		} else if (phase === 'added') {
 			await button('Switch to Tsuki');
 			await waitOverlay('Nori');

@@ -76,12 +76,13 @@ async function cleanupOldReminders() {
 	}
 }
 
-let checking = false;
+let currentPoll: Promise<void> | null = null;
 async function checkReminders() {
-	if (profileSession.paused || checking) return;
-	checking = true;
-	try { await pollDueReminders(); }
-	finally { checking = false; }
+	if (profileSession.paused) return;
+	if (!currentPoll) {
+		currentPoll = pollDueReminders().finally(() => { currentPoll = null; });
+	}
+	return currentPoll;
 }
 
 async function pollDueReminders() {
@@ -250,7 +251,7 @@ export function addReminderFiredListener(callback: (reminder: Reminder) => void)
 }
 
 export const reminderStore = {
-	get checking() { return checking; },
+	get currentPoll() { return currentPoll; },
 	get upcoming() {
 		return upcoming;
 	},

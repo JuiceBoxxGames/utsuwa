@@ -74,9 +74,10 @@ export async function makeBackup(db: UtsuwaDatabase, profile: Profile): Promise<
 	}
 	try {
 		for (const table of db.tables) {
-			let lastId = 0;
+			let lastId: number | undefined;
 			for (;;) {
-				const rows = await table.where(':id').above(lastId).limit(256).toArray();
+				const page = lastId === undefined ? table.orderBy(':id') : table.where(':id').above(lastId);
+				const rows = await page.limit(256).toArray();
 				if (!rows.length) break;
 				entries.push({ kind: 'table', table: table.name, range: await write(rows) });
 				lastId = rows[rows.length - 1].id;

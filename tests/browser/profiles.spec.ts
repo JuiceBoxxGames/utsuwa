@@ -10,7 +10,8 @@ async function install(page: Page, paired = false) {
 	}, paired ? 'pair' : 'solo');
 	await page.context().route(/huggingface\.co|cdn-lfs|cdn\.jsdelivr\.net|example\.invalid/, route => route.abort());
 	await page.goto('/robots.txt');
-	const bytes = await page.evaluate('(' + fixture + ')()');
+	const privateWebKit = page.context().browser()?.browserType().name() === 'webkit';
+	const bytes = await page.evaluate('(' + fixture + ')(' + privateWebKit + ')');
 	await page.goto('/app/settings/persona');
 	await waitForHydration(page, false);
 	await expect(page.getByRole('button', { name: 'Add companion' })).toBeVisible();
@@ -36,6 +37,9 @@ async function readSave(page: Page) {
 					values.onsuccess = async () => {
 						storage.close();
 						const rows = await Promise.all(values.result.map(async (value, i) => {
+							if (value?.__local_forage_encoded_blob) {
+								value = await (await fetch('data:application/octet-stream;base64,' + value.data)).blob();
+							}
 							if (value instanceof Blob) value = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await value.arrayBuffer())));
 							return [keys.result[i], value];
 						}));
@@ -225,4 +229,185 @@ test('rename, archive and restore never change profile ownership', async ({ page
 	await page.getByRole('button', { name: 'Switch to 雪' }).click();
 	await ready(page, '雪');
 	expect((await readSave(page)).storage).toBe(id);
+});
+
+test('an unacknowledged character write blocks switching and keeps edited data for retry', async ({ page }) => {
+	await install(page);
+	await create(page, 'Kichi');
+	await ready(page, 'Kichi');
+	await page.evaluate(async () => {
+		const path = '/src/lib/db/index.ts';
+		const { db } = await import(/* @vite-ignore */ path);
+		const original = db.characterStates.put;
+		db.characterStates.put = async () => { throw new DOMException('Disk full', 'QuotaExceededError'); };
+		Object.assign(window, { allowWrites: () => { db.characterStates.put = original; } });
+	});
+	await page.getByLabel('Character name').fill('Private change');
+	const switchBack = page.getByRole('button', { name: 'Switch to Tsuki' });
+	await switchBack.click();
+	await expect(page.getByText(/Couldn't save your changes/)).toBeVisible();
+	await expect(page.getByLabel('Character name')).toHaveValue('Private change');
+	expect((await readSave(page)).character[0].name).toBe('Kichi');
+	await page.evaluate('window.allowWrites()');
+	await switchBack.click();
+	await ready(page, 'Tsuki');
+	await page.getByRole('button', { name: 'Switch to Kichi' }).click();
+	await ready(page, 'Kichi');
+	await expect(page.getByLabel('Character name')).toHaveValue('Private change');
+});
+
+test('a known missing save opens recovery, never first-run or an empty replacement', async ({ page }) => {
+	await install(page);
+	const before = await readSave(page);
+	await create(page, 'Bad data');
+	await ready(page, 'Bad data');
+	await page.evaluate(async () => {
+		const path = '/src/lib/db/index.ts';
+		const { db } = await import(/* @vite-ignore */ path);
+		await db.characterStates.clear();
+	});
+	await page.reload();
+	await expect(page.getByRole('heading', { name: "Couldn't open this companion" })).toBeVisible();
+	await page.getByRole('button', { name: 'Open Tsuki' }).click();
+	await ready(page, 'Tsuki');
+	expect(await readSave(page)).toEqual(before);
+	await page.getByRole('button', { name: 'Switch to Bad data' }).click();
+	await expect(page.getByRole('alert')).toContainText("couldn't be opened");
+	await ready(page, 'Tsuki');
+	expect(await readSave(page)).toEqual(before);
+});
+
+test('reset requires a name and is limited to the selected companion', async ({ page }) => {
+	await install(page);
+	const before = await readSave(page);
+	await create(page, 'Clear me', true);
+	await ready(page, 'Clear me');
+	await page.goto('/app/settings/data');
+	await page.getByRole('button', { name: 'Reset Clear me' }).click();
+	await page.getByLabel('Profile name').fill('Tsuki');
+	await expect(page.getByRole('button', { name: 'Reset Clear me' })).toBeDisabled();
+	await page.getByLabel('Profile name').fill('Clear me');
+	await page.getByRole('button', { name: 'Reset Clear me' }).click();
+	await expect(page.getByRole('button', { name: 'Restore as new companion' })).toHaveCount(2, { timeout: 20000 });
+	expect((await readSave(page)).settings).toEqual({});
+	expect(await page.evaluate(() => localStorage.getItem('utsuwa-overlay-locked'))).toBe('true');
+	await page.goto('/app/settings/persona');
+	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await ready(page, 'Tsuki');
+	expect(await readSave(page)).toEqual(before);
+});
+
+test('one bad backup part cannot overwrite an existing profile', async ({ page }) => {
+	await install(page);
+	const original = await readSave(page);
+	await create(page, 'Nori');
+	await ready(page, 'Nori');
+	const b = await readSave(page);
+	await page.goto('/app/settings/data');
+	await waitForHydration(page, false);
+	await page.evaluate(async () => {
+		const path = '/src/lib/profiles/test-backup-io.ts';
+		const { testIO } = await import(/* @vite-ignore */ path);
+		const read = testIO.read;
+		testIO.read = (id: string, part: number, pending: boolean) => {
+			if (part === 1) return new Uint8Array();
+			return read(id, part, pending);
+		};
+	});
+	await page.getByRole('button', { name: 'Restore as new companion' }).click();
+	await expect(page.getByRole('alert')).toBeVisible();
+	expect(await readSave(page)).toEqual(b);
+	await page.goto('/app/settings/persona');
+	await expect(page.locator('.companion')).toHaveCount(2);
+	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await ready(page, 'Tsuki');
+	expect(await readSave(page)).toEqual(original);
+});
+
+test('closing the initiating document during creation returns to the last committed companion', async ({ page }) => {
+	await install(page);
+	const original = await readSave(page);
+	await page.evaluate(async () => {
+		const path = '/src/lib/profiles/test-backup-io.ts';
+		const { testIO } = await import(/* @vite-ignore */ path);
+		testIO.finish = () => {
+			document.documentElement.setAttribute('data-snapshot-pending', '');
+			return new Promise(() => {});
+		};
+	});
+	await create(page, 'Interrupt');
+	await page.locator('[data-snapshot-pending]').waitFor({ state: 'attached', timeout: 15000 });
+	await page.reload();
+	await ready(page, 'Tsuki');
+	await expect(page.locator('.companion')).toHaveCount(1);
+	expect(await readSave(page)).toEqual(original);
+});
+
+test('an interrupted reset boots into recovery and its verified backup still restores', async ({ page }) => {
+	await install(page);
+	const original = await readSave(page);
+	await page.goto('/app/settings/data');
+	await waitForHydration(page, false);
+	await page.evaluate(() => {
+		const clear = IDBObjectStore.prototype.clear;
+		IDBObjectStore.prototype.clear = function () {
+			if (this.name === 'models') throw new DOMException('storage disconnected', 'UnknownError');
+			return clear.call(this);
+		};
+	});
+	await page.getByRole('button', { name: 'Reset Tsuki' }).click();
+	await page.getByLabel('Profile name').fill('Tsuki');
+	await page.getByRole('button', { name: 'Reset Tsuki' }).click();
+	await expect(page.getByRole('heading', { name: "Couldn't open this companion" })).toBeVisible({ timeout: 15000 });
+	await page.reload();
+	await page.getByRole('button', { name: 'Restore as new companion' }).click();
+	await expect(page.getByRole('button', { name: 'Back up Tsuki copy' })).toBeVisible({ timeout: 15000 });
+	const restored = await readSave(page);
+	expect(restored.storage).not.toBe(original.storage);
+	expect({ ...restored, storage: original.storage }).toEqual(original);
+});
+
+test('damage to one catalog row uses its mirror, damage to both requires an explicit choice', async ({ page }) => {
+	await install(page);
+	const original = await readSave(page);
+	await create(page, 'Mirror');
+	await ready(page, 'Mirror');
+	const second = await readSave(page);
+	const damage = (key: string) => page.evaluate(async key => {
+		await new Promise<void>((resolve, reject) => {
+			const request = indexedDB.open('utsuwa.profiles.v1');
+			request.onsuccess = () => {
+				const db = request.result;
+				const tx = db.transaction('records', 'readwrite');
+				tx.objectStore('records').put({ wrong: true }, key);
+				tx.oncomplete = () => { db.close(); resolve(); };
+				tx.onerror = () => reject(tx.error);
+			};
+			request.onerror = () => reject(request.error);
+		});
+	}, key);
+	await damage('active');
+	await page.reload();
+	await ready(page, 'Mirror');
+	expect(await readSave(page)).toEqual(second);
+	await damage('mirror');
+	await page.reload();
+	await expect(page.getByRole('heading', { name: "Couldn't open this companion" })).toBeVisible();
+	await page.getByRole('button', { name: 'Open Tsuki' }).click();
+	await ready(page, 'Tsuki');
+	expect(await readSave(page)).toEqual(original);
+	await page.getByRole('button', { name: 'Switch to Mirror' }).click();
+	await ready(page, 'Mirror');
+	expect(await readSave(page)).toEqual(second);
+});
+
+test('an unreachable overlay times out without publishing a second companion', async ({ page }) => {
+	await install(page, true);
+	const original = await readSave(page);
+	await create(page, 'Wait for peer');
+	await expect(page.getByRole('alert')).toBeVisible({ timeout: 15000 });
+	await expect(page.getByLabel('Profile name')).toHaveValue('Wait for peer');
+	await page.getByRole('button', { name: 'Cancel' }).click();
+	await expect(page.locator('.companion')).toHaveCount(1);
+	expect(await readSave(page)).toEqual(original);
 });

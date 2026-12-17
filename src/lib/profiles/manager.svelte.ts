@@ -12,7 +12,7 @@ import { reminderStore } from '$lib/stores/reminders.svelte';
 import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 import { catalogFor, sameName, updateCatalog, ORIGINAL, type Catalog, type ProfileChange } from './catalog';
 import { coordinate, SwitchFailure, type Failure } from './coordination';
-import { commitDirectory, readDirectory } from './directory';
+import { beginDataChange, commitDirectory, readDirectory } from './directory';
 import { discardProfile, stageProfile, type NewProfile } from './data';
 import { makeBackup } from './backup';
 import { profilesEnabled, profileSession } from './runtime';
@@ -39,7 +39,13 @@ let reloading = false;
 let coordinator: ReturnType<typeof coordinate> | undefined;
 
 async function pause(remote: boolean) {
-	if (chatStore.isLoading || sttStore.isListening || sttStore.isTranscribing || reminderStore.checking ||
+	// Wait for a poll that's already claiming a reminder. If it started a
+	// reply, the same busy guard as a user message now applies.
+	if (reminderStore.currentPoll) {
+		try { await reminderStore.currentPoll; }
+		catch { throw new SwitchFailure('save'); }
+	}
+	if (chatStore.isLoading || sttStore.isListening || sttStore.isTranscribing ||
 		profileSession.pending || (remote && document.querySelector('[role=dialog][data-state=open]'))) {
 		throw new SwitchFailure('busy');
 	}
@@ -121,18 +127,20 @@ async function backup() {
 	} catch { throw new SwitchFailure('backup'); }
 }
 
+async function registerOriginal() {
+	if (!catalog) {
+		const first = { ...current, revision: 1 };
+		await commitDirectory(0, first);
+		catalog = first;
+	}
+	return catalog;
+}
+
 async function create(draft: NewProfile) {
 	checkName(draft.name);
 	await exclusive(async verify => {
-		let base = current;
-		// Publish the original binding before allocating any new stores. If the
-		// app quits during creation it still reopens the existing companion.
-		if (base.profiles.length === 1) await backup();
-		if (!catalog) {
-			const first = { ...base, revision: 1 };
-			await commitDirectory(0, first);
-			catalog = base = first;
-		}
+		if (current.profiles.length === 1) await backup();
+		const base = await registerOriginal();
 		const profile = await stageProfile(draft);
 		try {
 			const next = updateCatalog(base, { type: 'add', profile });
@@ -161,11 +169,13 @@ async function change(command: Exclude<ProfileChange, { type: 'add' }>) {
 async function changeData(work: () => Promise<void>) {
 	await exclusive(async verify => {
 		await backup();
-		const base = current;
+		const base = await registerOriginal();
 		const next = updateCatalog(base, { type: 'activate', id: base.active });
 		await verify(next);
+		await beginDataChange(base.revision, next);
 		await work();
-		await commitDirectory(base.revision, next);
+		await verify(next);
+		await commitDirectory(base.revision, next, true);
 	});
 }
 

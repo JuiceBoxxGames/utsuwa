@@ -13,6 +13,7 @@
     "windows": [
       {
         "label": "main",
+        "backgroundThrottling": "throttle",
         "title": "Utsuwa",
         "url": "/app",
         "width": 1200,
@@ -24,6 +25,7 @@
       },
       {
         "label": "overlay",
+        "backgroundThrottling": "throttle",
         "title": "Utsuwa Companion",
         "url": "/overlay",
         "width": 400,

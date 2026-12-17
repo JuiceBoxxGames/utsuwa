@@ -1,6 +1,6 @@
 // Frozen v0.23.1 layout, deliberately independent of the application's schema.
 // Only execute in an empty test origin. A previously used database is a test failure.
-async function seedReleasedSave() {
+async function seedReleasedSave(encodedBlobs = false) {
 	if (localStorage.length) throw new Error('Fixture must run in a fresh test origin');
 	const now = new Date();
 	const original = {
@@ -45,11 +45,26 @@ async function seedReleasedSave() {
 	});
 	/** @param {string} name @param {string} storeName @param {Record<string, unknown>} values */
 	async function assets(name, storeName, values) {
+		// WebKit's ephemeral data store rejects native blobs. Match the
+		// released localForage fallback in private browsing contexts.
+		if (encodedBlobs) {
+			for (const [key, blob] of Object.entries(values)) {
+				if (!(blob instanceof Blob)) continue;
+				const reader = new FileReader();
+				const data = await new Promise((resolve, reject) => {
+					reader.onload = () => resolve(String(reader.result).split(',')[1]);
+					reader.onerror = () => reject(reader.error);
+					reader.readAsDataURL(blob);
+				});
+				values[key] = { __local_forage_encoded_blob: true, data, type: blob.type };
+			}
+		}
 		await new Promise((resolve, reject) => {
 			const open = indexedDB.open(name, 2);
 			open.onerror = () => reject(open.error);
 			open.onupgradeneeded = event => {
 				if (event.oldVersion) throw new Error('Refusing to seed a used asset store');
+				if (open.transaction) open.transaction.onerror = () => reject(new Error('Cannot seed ' + name));
 				const store = open.result.createObjectStore(storeName);
 				open.result.createObjectStore('local-forage-detect-blob-support');
 				for (const [key, value] of Object.entries(values)) store.add(value, key);

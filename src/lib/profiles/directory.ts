@@ -5,12 +5,14 @@ import { isProfileId, ORIGINAL, parseCatalog, type Catalog, type Profile } from 
 const directory = new Dexie(DIRECTORY_DB);
 directory.version(1).stores({ records: '' });
 const records = directory.table<Catalog, string>('records');
+const readRows = () => records.bulkGet(['active', 'mirror', 'changing']);
 
 // Never use a missing or malformed row to initialize a replacement companion.
 // The mirror is committed alongside the primary. A partial update cannot
 // expose a destination before its data is ready.
 export async function readDirectory(): Promise<Catalog | null> {
-	const [current, mirror] = await records.bulkGet(['active', 'mirror']);
+	const [current, mirror, changing] = await readRows();
+	if (changing !== undefined) throw new Error('Interrupted data change');
 	if (current === undefined && mirror === undefined) {
 		if (localStorage.getItem(DIRECTORY_SIGNAL) !== null ||
 			Object.keys(localStorage).some(key => key.startsWith(PROFILE_PREFIX)) ||
@@ -26,18 +28,33 @@ export async function readDirectory(): Promise<Catalog | null> {
 	}
 }
 
-export async function commitDirectory(expectedRevision: number, next: Catalog): Promise<void> {
+async function assertCurrent(expectedRevision: number, next: Catalog, finishing = false) {
 	parseCatalog(next);
+	const [current, mirror, changing] = await readRows();
+	let previous: Catalog | null = null;
+	if (current !== undefined || mirror !== undefined) {
+		try { previous = parseCatalog(current); } catch { previous = parseCatalog(mirror); }
+	}
+	if ((previous?.revision ?? 0) !== expectedRevision || next.revision !== expectedRevision + 1 ||
+		(finishing ? changing?.activation !== next.activation : changing !== undefined)) {
+		throw new Error('The companion directory changed in another window');
+	}
+}
+
+// A reset can span several databases. If interrupted, keep the old binding
+// but never let a partially reset profile boot or accept background writes.
+export async function beginDataChange(expectedRevision: number, next: Catalog) {
 	await directory.transaction('rw', records, async () => {
-		const [current, mirror] = await records.bulkGet(['active', 'mirror']);
-		let previous: Catalog | null = null;
-		if (current !== undefined || mirror !== undefined) {
-			try { previous = parseCatalog(current); } catch { previous = parseCatalog(mirror); }
-		}
-		if ((previous?.revision ?? 0) !== expectedRevision || next.revision !== expectedRevision + 1) {
-			throw new Error('The companion directory changed in another window');
-		}
+		await assertCurrent(expectedRevision, next);
+		await records.put(next, 'changing');
+	});
+}
+
+export async function commitDirectory(expectedRevision: number, next: Catalog, finishing = false): Promise<void> {
+	await directory.transaction('rw', records, async () => {
+		await assertCurrent(expectedRevision, next, finishing);
 		await records.bulkPut([next, next], ['active', 'mirror']);
+		if (finishing) await records.delete('changing');
 	});
 	// An out-of-space signal cannot roll back an already committed switch.
 	try { localStorage.setItem(DIRECTORY_SIGNAL, String(next.revision)); } catch { /* also broadcast by the coordinator */ }
@@ -81,12 +98,16 @@ export async function validateDestination(catalog: Catalog) {
 // If both catalog rows were lost, enumerate names without opening the normal
 // Svelte stores. Keep even unreadable profiles discoverable for a later retry.
 export async function recoveryOptions(originalName: string) {
-	const raw = await records.bulkGet(['active', 'mirror']);
+	const raw = await readRows();
 	let catalog: Catalog | undefined;
-	for (const row of raw) {
+	for (const row of raw.slice(0, 2)) {
 		try { catalog = parseCatalog(row); break; } catch { /* try the mirror */ }
 	}
-	const profiles: Profile[] = catalog?.profiles ?? [{ id: ORIGINAL, name: originalName }];
+	const profiles: Profile[] = catalog?.profiles.map(profile => ({ ...profile })) ?? [{ id: ORIGINAL, name: originalName }];
+	if (raw[2] !== undefined && catalog) {
+		const interrupted = profiles.find(p => p.id === catalog.active);
+		if (interrupted) interrupted.archived = true;
+	}
 	if (!catalog) {
 		if (!indexedDB.databases) throw new Error('Cannot safely enumerate the existing profiles');
 		for (const database of await indexedDB.databases()) {
@@ -119,9 +140,10 @@ export async function confirmRecovery(
 	});
 	await validateDestination(next);
 	await directory.transaction('rw', records, async () => {
-		const raw = await records.bulkGet(['active', 'mirror']);
+		const raw = await readRows();
 		if (JSON.stringify(raw) !== options.fingerprint) throw new Error('Recovery already in progress');
 		if (raw[0]) await records.put(raw[0], 'before-recovery-' + next.activation);
+		await records.delete('changing');
 		await records.bulkPut([next, next], ['active', 'mirror']);
 	});
 	try { localStorage.setItem(DIRECTORY_SIGNAL, String(next.revision)); } catch { /* safe to reload */ }

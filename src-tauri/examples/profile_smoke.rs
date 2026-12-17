@@ -82,7 +82,10 @@ fn main() {
                 let builder =
                     WebviewWindowBuilder::new(app, label, WebviewUrl::App("robots.txt".into()))
                         .title("Utsuwa disposable profile test")
-                        .visible(false)
+                        .visible(label == "main" && std::env::var_os("GITHUB_ACTIONS").is_some())
+                        .background_throttling(
+                            tauri::utils::config::BackgroundThrottlingPolicy::Throttle,
+                        )
                         .inner_size(1050., 800.)
                         .initialization_script(script);
                 #[cfg(not(target_os = "macos"))]
