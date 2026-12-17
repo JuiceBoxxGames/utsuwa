@@ -290,9 +290,22 @@ function createVrmGalleryStore() {
 		models = [...models, newModel];
 		await saveToStorage();
 
-		// Store preview if provided
 		if (previewDataUrl) {
 			await vrmStorage?.setItem(`${PREVIEW_KEY_PREFIX}${id}`, previewDataUrl);
+		} else {
+			// The scene may be in another window, or never load this model at all.
+			// Don't block the import on a best-effort preview.
+			void generateImportPreview(id, url).catch((error) => {
+				console.warn('Could not save avatar thumbnail:', error);
+			});
+		}
+	}
+
+	async function generateImportPreview(id: string, url: string) {
+		const { generateVrmThumbnail } = await import('$lib/utils/vrm-thumbnail');
+		const thumbnail = await generateVrmThumbnail(url);
+		if (thumbnail && models.some((m) => m.id === id && !m.previewUrl)) {
+			await setModelPreview(id, thumbnail);
 		}
 	}
 
@@ -305,18 +318,17 @@ function createVrmGalleryStore() {
 			URL.revokeObjectURL(model.url);
 		}
 
-		// Remove from storage
-		await vrmStorage?.removeItem(`model-blob-${id}`);
-		await vrmStorage?.removeItem(`${PREVIEW_KEY_PREFIX}${id}`);
-
-		// Remove from list
+		// A thumbnail can finish while storage deletes the blob and preview.
+		// Stop accepting updates for this model before the first await.
 		models = models.filter((m) => m.id !== id);
 
 		// If this was the active model, switch to default
 		if (activeModelId === id) {
-			setActiveModel(DEFAULT_MODELS[0].id);
+			await setActiveModel(DEFAULT_MODELS[0].id);
 		}
 
+		await vrmStorage?.removeItem(`model-blob-${id}`);
+		await vrmStorage?.removeItem(`${PREVIEW_KEY_PREFIX}${id}`);
 		await saveToStorage();
 	}
 
@@ -329,11 +341,10 @@ function createVrmGalleryStore() {
 
 		// Update in models array
 		const modelIndex = models.findIndex((m) => m.id === modelId);
-		if (modelIndex !== -1) {
-			models[modelIndex] = { ...models[modelIndex], previewUrl: previewDataUrl };
-			// Trigger reactivity
-			models = [...models];
-		}
+		// A render can finish after the user removed this model.
+		if (modelIndex === -1) return;
+		models[modelIndex] = { ...models[modelIndex], previewUrl: previewDataUrl };
+		models = [...models];
 
 		// Save to storage for all models (including defaults) so thumbnails persist
 		await vrmStorage?.setItem(`${PREVIEW_KEY_PREFIX}${modelId}`, previewDataUrl);
