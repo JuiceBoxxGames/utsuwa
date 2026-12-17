@@ -418,17 +418,13 @@ test('Fish Audio setup offers its models and voices without a failed model fetch
 	const key = page.getByLabel('API Key', { exact: true });
 	await key.fill('browser-test-only');
 	await key.press('Tab');
-	// Fish Audio has no model-list endpoint, so the key blur must settle on the
-	// registry models rather than an "Unknown provider" error.
-	await expect
-		.poll(() =>
-			page.evaluate(async () => {
-				const path = '/src/lib/stores/settings.svelte.ts';
-				const { settingsStore } = await import(/* @vite-ignore */ path);
-				return settingsStore.getCachedModels('fish-audio')?.map((m: { id: string }) => m.id);
-			})
-		)
-		.toEqual(['s2.1-pro', 's2.1-pro-free', 's2-pro', 's1']);
+	// Fish Audio has no model-list endpoint. Refresh uses the bundled list.
+	await page.getByRole('button', { name: 'Refresh models' }).click();
+	await page.locator('.model-dropdown-trigger').click();
+	await expect(page.locator('.model-item .model-name')).toHaveText([
+		'S2.1 Pro', 'S2.1 Pro Free', 'S2 Pro', 'S1', 'Drama 3'
+	]);
+	await page.keyboard.press('Escape');
 	await expect(key).not.toHaveClass(/error/);
 	await expect(page.locator('.model-dropdown-trigger')).toHaveText('S2.1 Pro');
 	await expect(page.getByLabel('Voice ID', { exact: true })).toHaveValue(
@@ -441,4 +437,29 @@ test('Fish Audio setup offers its models and voices without a failed model fetch
 		activeVoiceId: '933563129e564b19a115bedd57b7406a'
 	});
 	await snap(page, 'fish-audio-settings.png');
+});
+
+test('Drama 3 is available with a previous Fish Audio cache and preserves voice settings', async ({ page }) => {
+	await page.goto('/app/settings/tts');
+	await waitForHydration(page);
+	await page.evaluate(async () => {
+		const modulesPath = '/src/lib/stores/modules.svelte.ts';
+		const settingsPath = '/src/lib/stores/settings.svelte.ts';
+		const { modulesStore } = await import(/* @vite-ignore */ modulesPath);
+		const { settingsStore } = await import(/* @vite-ignore */ settingsPath);
+		settingsStore.setProviderConfig('fish-audio', { apiKey: 'test-key' });
+		settingsStore.setCachedModels('fish-audio', [{ id: 's2-pro', name: 'S2 Pro' }]);
+		await modulesStore.setModuleSettings('speech', {
+			activeProvider: 'fish-audio', activeModel: 's2-pro', activeVoiceId: 'saved-voice', speed: 1.2
+		});
+		await modulesStore.setModuleEnabled('speech', true);
+	});
+	await page.reload();
+	await page.getByRole('button', { name: 'S2 Pro', exact: true }).click();
+	await page.getByRole('menuitem', { name: 'Drama 3' }).click();
+	await page.reload();
+	await expect(page.getByRole('button', { name: 'Drama 3', exact: true })).toBeVisible();
+	expect(await speechSettings(page)).toMatchObject({
+		activeModel: 'drama-3', activeVoiceId: 'saved-voice', speed: 1.2
+	});
 });

@@ -77,6 +77,21 @@ test('fetchAudioBuffer posts the Fish Audio request through the web proxy', asyn
 	});
 });
 
+test('Drama 3 keeps the voice and speed without changing the default model', async () => {
+	const models = getTTSProvider('fish-audio')?.models;
+	assert.equal(models?.[0].id, 's2.1-pro');
+	const drama = models?.find((model) => model.name === 'Drama 3');
+	assert.ok(drama);
+	const calls = mockFetch(audio);
+	const tts = new FishAudioTTS({
+		provider: 'fish-audio', apiKey: 'test-key', model: drama.id, voiceId: 'voice-a', speed: 1.2
+	});
+	await tts.fetchAudioBuffer('Hello there.');
+	assert.equal(headersOf(calls[0].init).model, 'drama-3');
+	assert.equal(bodyOf(calls[0].init).reference_id, 'voice-a');
+	assert.deepEqual(bodyOf(calls[0].init).prosody, { speed: 1.2 });
+});
+
 test('segment voice and speed override the session defaults', async () => {
 	const calls = mockFetch(audio);
 	const tts = new FishAudioTTS({ provider: 'fish-audio', apiKey: 'k', voiceId: 'voice-a' });
@@ -109,6 +124,13 @@ test('an empty voice or model falls back to the defaults the settings show', asy
 
 	assert.equal(bodyOf(calls[0].init).reference_id, meta?.voices?.[0].id);
 	assert.equal(headersOf(calls[0].init).model, meta?.models?.[0].id);
+});
+
+test('a denied Drama 3 request reports the error without retrying a different model', async () => {
+	const calls = mockFetch(() => Response.json({ message: 'Model unavailable' }, { status: 403 }));
+	const tts = new FishAudioTTS({ provider: 'fish-audio', apiKey: 'key', model: 'drama-3' });
+	await assert.rejects(tts.fetchAudioBuffer('Hello.'), /Fish Audio error 403: Model unavailable/);
+	assert.equal(calls.length, 1);
 });
 
 test('speed is applied by Fish Audio, not again at playback', async () => {
