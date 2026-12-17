@@ -3,6 +3,17 @@ import assert from 'node:assert/strict';
 
 import { fetchModelsDirect } from './client-models.ts';
 
+test('OpenAI speech lists the Realtime replacement at the fixed desktop endpoint', async (t) => {
+	let requested = '';
+	t.mock.method(globalThis, 'fetch', async (url: string) => {
+		requested = url;
+		return Response.json({ data: [{ id: 'gpt-5' }, { id: 'gpt-realtime-2.1-mini' }] });
+	});
+	const result = await fetchModelsDirect('openai-tts', 'key', 'https://wrong.example/');
+	assert.equal(requested, 'https://api.openai.com/v1/models');
+	assert.deepEqual(result.models.map(({ id }) => id), ['gpt-realtime-2.1-mini']);
+});
+
 // #309: without the opt-in header Anthropic fails the CORS preflight, so the
 // desktop webview never got a model list
 test('anthropic model fetch opts into direct browser access', async (t) => {

@@ -9,6 +9,7 @@ import {
 } from '$lib/services/providers/local-endpoints';
 import { assertSafeProviderTarget, createGuardedFetch } from '$lib/services/providers/url-guard.server';
 import { sanitizeProviderError } from '$lib/services/providers/provider-errors';
+import { openAISpeechModels } from '$lib/services/tts/openai-speech';
 import { CHAT_MODEL_FILTERS, DEFAULT_MODELS_BASE_URLS } from '$lib/services/providers/provider-defaults';
 import { addLMStudioVision, addOllamaVision, reportedVision } from '$lib/services/providers/vision';
 
@@ -181,13 +182,7 @@ async function fetchOpenAITTSModels(get: GetJson, apiKey: string): Promise<Model
 	const data = await get<Required<ModelList<{ id: string }>>>('models', {
 		Authorization: `Bearer ${apiKey}`
 	});
-	// Filter to TTS models only (contain "tts" in name)
-	return data.data
-		.filter((m) => m.id.includes('tts'))
-		.map((m) => ({
-			id: m.id,
-			name: normalizeModelName(m.id, 'openai-tts')
-		}));
+	return openAISpeechModels(data.data);
 }
 
 export const POST: RequestHandler = async ({ request }) => {
@@ -200,8 +195,9 @@ export const POST: RequestHandler = async ({ request }) => {
 			});
 		}
 
-		const effectiveBaseUrl =
-			baseUrl || DEFAULT_MODELS_BASE_URLS[providerId as LLMProvider] || '';
+		const effectiveBaseUrl = providerId === 'openai-tts'
+			? DEFAULT_MODELS_BASE_URLS['openai-tts']
+			: baseUrl || DEFAULT_MODELS_BASE_URLS[providerId as LLMProvider] || '';
 
 		// Remove trailing slash for consistency
 		const cleanBaseUrl =

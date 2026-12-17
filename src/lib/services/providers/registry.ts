@@ -1,4 +1,5 @@
 // Provider Registry - All LLM and TTS providers
+import { openAISpeechModels } from '../tts/openai-speech.ts';
 import { DEFAULT_CHAT_BASE_URLS } from './provider-defaults.ts';
 import { LOKUTOR_DEFAULTS } from '../tts/lokutor-api.ts';
 
@@ -147,12 +148,8 @@ export const TTS_PROVIDERS: ProviderMetadata[] = [
 		category: 'tts',
 		icon: '🔊',
 		requiresApiKey: true,
-		defaultBaseUrl: 'https://api.openai.com/v1/',
-		models: [
-			{ id: 'tts-1', name: 'TTS-1 (Standard)' },
-			{ id: 'tts-1-hd', name: 'TTS-1 HD (High Fidelity)' },
-			{ id: 'gpt-4o-mini-tts', name: 'GPT-4o Mini TTS' }
-		],
+		defaultBaseUrl: DEFAULT_CHAT_BASE_URLS.openai,
+		models: openAISpeechModels(),
 		voices: [
 			{ id: 'alloy', name: 'Alloy' },
 			{ id: 'ash', name: 'Ash' },

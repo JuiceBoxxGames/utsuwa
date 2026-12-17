@@ -1,5 +1,6 @@
 <script lang="ts">
 	import Switch from '$lib/components/ui/Switch.svelte';
+	import OpenAIVoice from '$lib/components/settings/OpenAIVoice.svelte';
 	import { Icon, ProviderDropdown, ModelDropdown, ContextSizeSlider } from '$lib/components/ui';
 	import { modulesStore } from '$lib/stores/modules.svelte';
 	import { settingsStore } from '$lib/stores/settings.svelte';
@@ -175,6 +176,10 @@
 					disabled={!tts.ttsHasApiKey} disabledMessage={m.app_onb_enter_key_first()} />
 			{/if}
 
+			{#if ttsProvider?.id === 'openai-tts'}
+				<OpenAIVoice state={tts} />
+			{/if}
+
 			{#if ttsProvider?.id === 'elevenlabs' || ttsProvider?.id === 'fish-audio'}
 				<input type="text" class="api-key-input" list="{ttsProvider.id}-voices" placeholder={m.app_onb_voice_id()} value={ttsSettings.activeVoiceId ?? ''}
 					oninput={(e) => tts.setSpeech('activeVoiceId', e.currentTarget.value.trim())} />
@@ -209,7 +214,7 @@
 			<Icon name="chevron-left" size={16} />
 			{m.app_onb_back()}
 		</button>
-		<button class="btn btn-primary" onclick={handleNext} disabled={stage === 'chat' ? !llm.isLLMConfigured : ttsEnabled && (!ttsSettings.activeProvider || !tts.ttsHasApiKey)}>
+		<button class="btn btn-primary" onclick={handleNext} disabled={stage === 'chat' ? !llm.isLLMConfigured : ttsEnabled && (!ttsSettings.activeProvider || !tts.ttsHasApiKey || tts.openAINotice === 'voice' || tts.openAINotice === 'retired')}>
 			{m.app_onb_next()}
 			<Icon name="chevron-right" size={16} />
 		</button>

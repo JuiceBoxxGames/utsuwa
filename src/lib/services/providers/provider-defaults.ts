@@ -35,6 +35,9 @@ export const DEFAULT_MODELS_BASE_URLS: Record<string, string> = {
 	'openai-tts': 'https://api.openai.com/v1'
 };
 
+export const OPENAI_SPEECH_BASE = DEFAULT_MODELS_BASE_URLS['openai-tts'];
+export const OPENAI_REALTIME_URL = 'wss://api.openai.com/v1/realtime';
+
 // Model-list filters that keep only chat models, shared by the client fetch
 // (desktop) and the server route (web). Google ids are matched after the
 // 'models/' prefix is stripped. Providers without an entry keep everything.

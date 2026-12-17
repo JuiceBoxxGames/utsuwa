@@ -1,4 +1,4 @@
-import test from 'node:test';
+import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
 
 class MockAudioBufferSourceNode {
@@ -55,6 +55,10 @@ class MockAudioContext {
 globalThis.AudioContext = MockAudioContext;
 
 import { OpenAITTS, sanitizeOmniVoiceInput } from './openai-tts.ts';
+
+// These fixtures cover the old Speech endpoint while it was available.
+mock.method(Date, 'now', () => Date.UTC(2026, 11, 1));
+test.after(() => mock.restoreAll());
 
 function parseBody(init?: RequestInit): Record<string, unknown> {
 	if (!init?.body) return {};

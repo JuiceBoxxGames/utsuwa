@@ -31,9 +31,12 @@ Utsuwa saves keys on your device and uses them to authorize requests. On the web
 ### OpenAI TTS
 
 1. Paste your OpenAI API key.
-2. Pick a model. The list loads from your OpenAI account.
+2. Choose **GPT Realtime 2.1 Mini**. New setups start here. Existing profiles keep their saved model until you choose one.
+3. Pick a voice. Alloy is the default. If you used Fable, Nova or Onyx, choose a replacement before using Realtime.
 
-The settings page has no voice picker for OpenAI TTS. It uses the Alloy voice.
+[OpenAI retires the older speech models](https://developers.openai.com/api/docs/deprecations) on January 6, 2027. This includes TTS-1, TTS-1 HD and GPT-4o Mini TTS. After that date, a profile that still uses one of those models keeps text chat and pauses speech. You can switch to another provider at any time. Local TTS and OmniVoice are unaffected.
+
+[Realtime uses a different API and pricing](https://developers.openai.com/api/docs/guides/text-to-speech). On the web, the Utsuwa server forwards your key and voice choice to OpenAI to get a short-lived credential. Desktop contacts OpenAI directly. Both send the reply text directly to OpenAI over a WebSocket. Utsuwa waits for the audio transcript and skips playback if the words differ. A change like spelling out a number can also trigger this check.
 
 ### Fish Audio
 
