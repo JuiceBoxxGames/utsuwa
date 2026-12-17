@@ -76,7 +76,7 @@ export async function fetchModels(options: FetchModelsOptions): Promise<void> {
 	if (result.error) {
 		onError(result.error);
 	} else if (result.models.length > 0) {
-		settingsStore.setCachedModels(providerId, result.models);
+		if (providerId !== 'fish-audio') settingsStore.setCachedModels(providerId, result.models);
 		onSuccess(result.models);
 	} else {
 		onEmpty();
@@ -87,6 +87,8 @@ export async function fetchModels(options: FetchModelsOptions): Promise<void> {
  * Checks for cached models and returns them if valid.
  */
 export function getCachedModelsForProvider(providerId: string): ModelInfo[] | null {
+	// Fish Audio ships its list with the app. An older release may have cached it.
+	if (providerId === 'fish-audio') return null;
 	const cached = settingsStore.getCachedModels(providerId);
 	return cached && cached.length > 0 ? cached : null;
 }

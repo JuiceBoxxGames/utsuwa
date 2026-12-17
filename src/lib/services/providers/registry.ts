@@ -181,7 +181,8 @@ export const TTS_PROVIDERS: ProviderMetadata[] = [
 			{ id: 's2.1-pro', name: 'S2.1 Pro' },
 			{ id: 's2.1-pro-free', name: 'S2.1 Pro Free' },
 			{ id: 's2-pro', name: 'S2 Pro' },
-			{ id: 's1', name: 'S1' }
+			{ id: 's1', name: 'S1' },
+			{ id: 'drama-3', name: 'Drama 3' }
 		],
 		// Voices from Fish Audio's official library. Any voice id, or its
 		// fish.audio link, works in the voice field too.

@@ -37,7 +37,7 @@ The settings page has no voice picker for OpenAI TTS. It uses the Alloy voice.
 ### Fish Audio
 
 1. Paste your Fish Audio API key.
-2. Pick a model: **S2.1 Pro**, **S2.1 Pro Free**, **S2 Pro**, or **S1**. S2.1 Pro is selected first.
+2. Choose **S2.1 Pro**, **S2.1 Pro Free**, **S2 Pro**, **S1**, or **Drama 3**. S2.1 Pro is the default. Switching models keeps your voice ID and speed setting.
 3. Set **Voice ID**. Pick a suggestion from Fish Audio's official library (Sarah, Sadie, Mila, Selene, Kai, Jonah, Adrian, Shiori (Japanese), Satoru (Japanese)), type a voice id, or paste the voice's fish.audio link. Utsuwa pulls the id out of the link for you.
 
 **The free model.** S2.1 Pro Free works on any key, even one without credits. The other models need credits on your Fish Audio account. Without them, Fish Audio answers with an error 402. Switch to S2.1 Pro Free or add credits.
