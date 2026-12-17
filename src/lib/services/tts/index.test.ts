@@ -93,6 +93,11 @@ test('factory returns FishAudioTTS for fish-audio provider', () => {
 	assert.ok(getTTSProvider({ provider: 'fish-audio' }) instanceof FishAudioTTS);
 });
 
+test('an unknown saved provider cannot fall back to OpenAI with an unrelated key', () => {
+	const saved = JSON.parse('{"provider":"unavailable","apiKey":"other-key"}');
+	assert.throws(() => getTTSProvider(saved), /Unknown speech provider/);
+});
+
 test('factory reuses OmniVoice provider when only unrelated fields differ', () => {
 	const first = getTTSProvider({
 		provider: 'omnivoice',

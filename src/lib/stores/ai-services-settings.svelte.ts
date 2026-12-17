@@ -292,7 +292,8 @@ export function createTtsSettingsState() {
 
 	async function fetchTTSModels() {
 		const targetProvider = speechSettings.activeProvider;
-		if (!targetProvider) return;
+		// Lokutor has a single fixed model. A key only authorizes speech.
+		if (!targetProvider || targetProvider === 'lokutor') return;
 		const provider = getTTSProvider(targetProvider);
 		if (!provider) return;
 
@@ -374,7 +375,7 @@ export function createTtsSettingsState() {
 
 	function handleApiKeyChange(providerId: string, apiKey: string) {
 		ttsFetchError = null;
-		applyApiKey(providerId, apiKey);
+		applyApiKey(providerId, providerId === 'lokutor' ? apiKey.trim() : apiKey);
 	}
 
 	function toggleTTS() {

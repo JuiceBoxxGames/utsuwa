@@ -94,7 +94,7 @@ The visible chat history lasts until you reload. Her memory of your conversation
 
 ### Her voice
 
-Turn on **Speech (TTS)** in Settings > TTS and pick ElevenLabs, OpenAI TTS, Fish Audio, Local TTS, or OmniVoice. She speaks each reply with lip sync. See [Voice Providers](/docs/guides/voice-providers).
+Turn on **Speech (TTS)** in Settings > TTS and pick ElevenLabs, OpenAI TTS, Fish Audio, Lokutor, Local TTS, or OmniVoice. She speaks each reply with lip sync. See [Voice Providers](/docs/guides/voice-providers).
 
 ### Voice input
 

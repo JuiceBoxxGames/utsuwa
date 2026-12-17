@@ -10,6 +10,10 @@ export function buildTTSOptions(
 	config: ProviderConfig,
 	meta: Pick<ProviderMetadata, 'defaultBaseUrl'> | undefined
 ): TTSOptions {
+	if (provider === 'lokutor') {
+		// Lokutor accepts one voice and has no alternate language or speed control.
+		return { provider, apiKey: config.apiKey, voiceId: speech.activeVoiceId || undefined };
+	}
 	const base: TTSOptions = {
 		provider,
 		apiKey: config.apiKey,

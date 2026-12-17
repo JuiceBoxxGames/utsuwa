@@ -103,7 +103,7 @@ These shortcuts work system-wide while the app is running, even when another app
 ## What differs from the web version
 
 - **No built-in speech recognition.** The desktop webview has no Web Speech API. For voice input, set up a local Whisper server, a Groq key, or an OpenAI key in Settings > STT. See [Voice Providers](/docs/guides/voice-providers#voice-input).
-- **Providers are called directly.** Chat, model lists, and Fish Audio go straight from the app to the provider, with no server in between. Local servers (Ollama, LM Studio, Local TTS, OmniVoice, local STT) only need to be running. A server that restricts which web origins it accepts must allow the app's origin; the connection error names it.
+- **Providers are called directly.** Chat, model lists, Fish Audio and Lokutor go straight from the app to the provider, with no server in between. Local servers (Ollama, LM Studio, Local TTS, OmniVoice, local STT) only need to be running. A server that restricts which web origins it accepts must allow the app's origin; the connection error names it.
 - **No local TTS relay.** `ALLOW_LOCAL_PROVIDER_HOSTS` is a self-hosted web setting. The desktop app does not need it.
 - **HTTP MCP only.** The desktop app connects to HTTP MCP servers directly. stdio servers only run on a self-hosted web server. See [MCP Servers](/docs/guides/mcp).
 - **Files go to Downloads.** Photo mode captures and save exports are written straight to your Downloads folder.

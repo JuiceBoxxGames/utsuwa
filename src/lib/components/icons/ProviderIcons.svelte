@@ -155,6 +155,10 @@
 
 		// === TTS Providers ===
 
+		lokutor: {
+			body: '<path fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" d="M4 5v14h8m-3-8v3m5-9v10m5-6v4"/>'
+		},
+
 		// ElevenLabs - from simple-icons
 		elevenlabs: {
 			body: '<path fill="currentColor" d="M4.6035 0v24h4.9317V0zm9.8613 0v24h4.9317V0z"/>',

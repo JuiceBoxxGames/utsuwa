@@ -53,6 +53,8 @@ export const CHAT_MODEL_FILTERS: Record<string, RegExp> = {
 // through the Tauri HTTP plugin.
 export const FISH_AUDIO_TTS_URL = 'https://api.fish.audio/v1/tts';
 
+export const LOKUTOR_BASE_URL = 'https://api.lokutor.com/v1';
+
 // Base URLs for self-hosted/local providers, before per-provider normalization.
 export const DEFAULT_LOCAL_BASE_URLS: Record<string, string> = {
 	ollama: 'http://localhost:11434',

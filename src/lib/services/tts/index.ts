@@ -120,6 +120,7 @@ export function unlockAudioContext(): void {
 // Import individual providers
 import { ElevenLabsTTS } from './elevenlabs.ts';
 import { FishAudioTTS } from './fish-audio.ts';
+import { LokutorTTS } from './lokutor.ts';
 import { OpenAITTS } from './openai-tts.ts';
 
 // Provider factory
@@ -160,6 +161,10 @@ export function getTTSProvider(options: TTSOptions): ITTSProvider {
 			currentProvider = new FishAudioTTS(options);
 			break;
 
+		case 'lokutor':
+			currentProvider = new LokutorTTS(options);
+			break;
+
 		// Local TTS and the OmniVoice proxy are OpenAI-compatible, so they reuse
 		// the OpenAI client with a localhost base URL. The provider id drives URL,
 		// key, request format, and error handling.
@@ -169,9 +174,9 @@ export function getTTSProvider(options: TTSOptions): ITTSProvider {
 			break;
 
 		default:
-			// Fallback to OpenAI TTS for unsupported providers
-			console.warn(`TTS provider ${options.provider} not implemented, falling back to OpenAI TTS`);
-			currentProvider = new OpenAITTS(options);
+			// A profile from a different build may name an unavailable provider.
+			// Its key and reply must never be sent to another service.
+			throw new Error('Unknown speech provider. Choose a provider in Settings > TTS.');
 	}
 
 	currentOptions = { ...options };
