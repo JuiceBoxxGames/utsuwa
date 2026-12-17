@@ -24,7 +24,9 @@
 
 	// Crossfade app-side navigations (app <-> settings) where supported.
 	onNavigate((navigation) => {
-		if (!document.startViewTransition) return;
+		// WebKitGTK can crash in native compositing during a view transition
+		// even when it advertises the API (WebKit #324730, Utsuwa #341).
+		if (__IS_LINUX_DESKTOP__ || !document.startViewTransition) return;
 		return new Promise((resolve) => {
 			document.startViewTransition(async () => {
 				resolve();

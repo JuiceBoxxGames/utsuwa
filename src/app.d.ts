@@ -4,6 +4,7 @@ declare global {
 	// Build-time flag injected by Vite (see vite.config.ts). True only in the
 	// Tauri desktop build.
 	const __IS_DESKTOP__: boolean;
+	const __IS_LINUX_DESKTOP__: boolean;
 
 	namespace App {
 		// interface Error {}

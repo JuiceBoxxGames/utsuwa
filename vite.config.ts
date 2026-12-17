@@ -45,7 +45,8 @@ export default defineConfig({
 		// True only when the frontend is built by the Tauri CLI (which sets
 		// TAURI_ENV_PLATFORM). Baked in at build time so routing decisions never
 		// depend on the Tauri globals being injected at runtime.
-		__IS_DESKTOP__: JSON.stringify(!!process.env.TAURI_ENV_PLATFORM)
+		__IS_DESKTOP__: JSON.stringify(!!process.env.TAURI_ENV_PLATFORM),
+		__IS_LINUX_DESKTOP__: JSON.stringify(process.env.TAURI_ENV_PLATFORM === 'linux')
 	},
 	build: {
 		rollupOptions: {
