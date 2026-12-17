@@ -10,6 +10,7 @@
 	import SegmentedControl from '$lib/components/ui/SegmentedControl.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import { createPersonaPageState } from './persona-page.svelte';
+	import { profilesEnabled } from '$lib/profiles/runtime';
 	import AvatarGallery from './AvatarGallery.svelte';
 	import StatsPanel from './StatsPanel.svelte';
 	import { m } from '$lib/paraglide/messages';
@@ -45,6 +46,11 @@
 		{#snippet children(tab)}
 			{#if tab === 'profile'}
 				<div class="profile-sections">
+					{#if profilesEnabled}
+						{#await import('$lib/profiles/Companions.svelte') then companions}
+							<companions.default />
+						{/await}
+					{/if}
 					<SettingsSection title={m.app_set_identity()}>
 						<div class="setting-row"><div class="setting-info"><label class="setting-label" for="character-name">{m.app_set_name()}</label><span class="setting-desc">{m.app_set_name_desc()}</span></div>
 							<input id="character-name" class="settings-field name-field" bind:value={page.formName} placeholder="Utsuwa" aria-label={m.app_set_character_name()} onblur={page.saveName} />

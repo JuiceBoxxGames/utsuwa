@@ -1,0 +1,114 @@
+<script lang="ts">
+	import { Dialog } from 'bits-ui';
+	import { m } from '$lib/paraglide/messages';
+	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
+	import Button from '$lib/components/ui/Button.svelte';
+	import Icon from '$lib/components/ui/Icon.svelte';
+	import NewCompanion from './NewCompanion.svelte';
+	import ProfilePortrait from './ProfilePortrait.svelte';
+	import { profileManager, profileError } from './manager.svelte';
+	import { ORIGINAL, type Profile, type ProfileChange } from './catalog';
+
+	let editing = $state.raw<Profile>();
+	let name = $state('');
+	let deleting = $state(false);
+	let error = $state('');
+	const archived = $derived(profileManager.profiles.filter(p => p.archived));
+	async function change(command: Exclude<ProfileChange, { type: 'add' }>) {
+		error = '';
+		try { await profileManager.change(command); editing = undefined; }
+		catch (e) { error = profileError(e); }
+	}
+	function edit(profile: Profile, remove = false) {
+		error = '';
+		editing = profile;
+		deleting = remove;
+		name = remove ? '' : profile.name;
+	}
+</script>
+
+<SettingsSection title={m.app_profile_title()}>
+	{#snippet actions()}<NewCompanion />{/snippet}
+	<div class="companions">
+		{#each profileManager.visible as profile (profile.id)}
+			{@const active = profile.id === profileManager.active.id}
+			<div class="companion">
+				<ProfilePortrait {profile} {active} />
+				<div class="identity">
+					<bdi>{profile.name}</bdi>
+					{#if active}<span class="setting-desc">{m.app_profile_where()}</span>{/if}
+				</div>
+				{#if active}
+					<span class="active"><Icon name="check" size={15}/>{m.app_profile_active()}</span>
+				{:else}
+					<Button variant="secondary" aria-label={m.app_profile_switch_to({ name: profile.name })} onclick={() => change({ type: 'activate', id: profile.id })}>{m.app_profile_switch()}</Button>
+				{/if}
+				<Button variant="ghost" class="btn-icon" aria-label={m.app_profile_edit({ name: profile.name })} onclick={() => edit(profile)}>
+					<Icon name="pencil" size={15}/>
+				</Button>
+			</div>
+		{/each}
+		{#if archived.length}
+			<details>
+				<summary>{m.app_profile_archived()} ({archived.length})</summary>
+				{#each archived as profile (profile.id)}
+					<div class="companion">
+						<ProfilePortrait {profile} size={32} />
+						<bdi class="identity">{profile.name}</bdi>
+						<Button variant="secondary" onclick={() => change({ type: 'restore', id: profile.id })}>{m.app_profile_restore()}</Button>
+						{#if profile.id !== ORIGINAL}
+							<Button variant="ghost" class="btn-icon" aria-label={m.app_profile_delete_title({ name: profile.name })} onclick={() => edit(profile, true)}><Icon name="trash" size={15}/></Button>
+						{/if}
+					</div>
+				{/each}
+			</details>
+		{/if}
+		{#if error && !editing}<p role="alert">{error}</p>{/if}
+	</div>
+</SettingsSection>
+
+<Dialog.Root open={!!editing} onOpenChange={open => { if (!open) { editing = undefined; error = ''; } }}>
+	<Dialog.Portal>
+		<Dialog.Overlay class="ui-dialog-backdrop" />
+		<Dialog.Content class="ui-dialog">
+			{#if editing}
+				{@const profile = editing}
+				<form onsubmit={event => {
+					event.preventDefault();
+					if (deleting && name === profile.name) void change({ type: 'remove', id: profile.id });
+					else if (!deleting) void change({ type: 'rename', id: profile.id, name });
+				}}>
+					<Dialog.Title class="title">{deleting ? m.app_profile_delete_title({ name: profile.name }) : m.app_profile_rename()}</Dialog.Title>
+					<Dialog.Description class="hint">{deleting ? m.app_profile_delete_hint({ name: profile.name }) : m.app_profile_rename_hint()}</Dialog.Description>
+					<label>{m.app_profile_label()}<input class="settings-field" dir="auto" maxlength={Math.max(profile.name.length, 64)} required bind:value={name} /></label>
+					{#if error}<p role="alert">{error}</p>{/if}
+					<footer>
+						{#if !deleting && profile.id !== profileManager.active.id}
+							<Button type="button" variant="secondary" onclick={() => change({ type: 'archive', id: profile.id })}>{m.app_profile_archive()}</Button>
+						{/if}
+						<Dialog.Close type="button" class="btn btn-ghost">{m.app_data_cancel()}</Dialog.Close>
+						<Button type="submit" variant={deleting ? 'danger' : 'primary'} disabled={deleting ? name !== profile.name : !name.trim() || name.trim() === profile.name}>
+							{deleting ? m.app_set_delete() : m.app_profile_rename()}
+						</Button>
+					</footer>
+				</form>
+			{/if}
+		</Dialog.Content>
+	</Dialog.Portal>
+</Dialog.Root>
+
+<style>
+	.companions { display: grid; gap: 16px; }
+	.companion, footer, .active { display: flex; align-items: center; gap: 10px; }
+	.identity { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; font-weight: 500; font-size: 14px; }
+	.active { gap: 6px; font-size: 13px; padding: 0 8px; }
+	summary { color: var(--text-secondary); font-size: 13px; cursor: pointer; }
+	details .companion { margin-top: 12px; }
+	form { padding: 20px; display: grid; gap: 14px; font-size: 14px; overflow-wrap: anywhere; }
+	form :global(.title) { font-size: 17px; font-weight: 600; }
+	form :global(.hint) { color: var(--text-secondary); font-size: 13px; }
+	label { display: grid; gap: 6px; }
+	footer { justify-content: end; flex-wrap: wrap; gap: 8px; }
+	[role=alert] { color: var(--color-error-text); font-size: 13px; }
+	@media (max-width: 480px) { .companion { gap: 6px; } .active { padding: 0; } }
+</style>

@@ -113,36 +113,46 @@ function createCharacterStore() {
 		}
 	}
 
-	// Save state to IndexedDB (debounced)
-	async function save(immediate = false): Promise<void> {
-		if (!browser || savesHalted) return;
-
-		// Clear existing timeout
-		if (saveTimeout) {
-			clearTimeout(saveTimeout);
-			saveTimeout = null;
-		}
-
-		const doSave = async () => {
+	// Only acknowledge writes after IndexedDB commits. A failed save remains
+	// dirty, including when the failure happened before the switch was opened.
+	let dirty = 0;
+	let persisted = 0;
+	let writes = Promise.resolve();
+	function writeChanges() {
+		const revision = dirty;
+		const plainState = $state.snapshot(state);
+		writes = writes.then(async () => {
+			if (savesHalted || revision <= persisted) return;
 			try {
-				// Use $state.snapshot() to strip Proxy for IndexedDB
-				const plainState = $state.snapshot(state);
-				await saveCharacterState({
-					...plainState,
-					updatedAt: new Date()
-				});
+				await saveCharacterState({ ...plainState, updatedAt: new Date() });
+				persisted = revision;
 				notifyOtherWindows();
 			} catch (e) {
 				if (!chatHintStore.reportStorageError(e)) console.error('Failed to save character state:', e);
 			}
-		};
+		});
+		return writes;
+	}
 
-		if (immediate) {
-			await doSave();
-		} else {
-			// Debounce by 1 second
-			saveTimeout = setTimeout(doSave, 1000);
-		}
+	async function save(immediate = false): Promise<void> {
+		if (!browser || savesHalted) return;
+		dirty++;
+		if (saveTimeout) clearTimeout(saveTimeout);
+		saveTimeout = null;
+		if (immediate) await writeChanges();
+		else saveTimeout = setTimeout(() => {
+			saveTimeout = null;
+			void writeChanges();
+		}, 1000);
+	}
+
+	async function flushForSwitch() {
+		if (!isReady || isLoading || error || savesHalted) throw new Error('Character unavailable');
+		if (saveTimeout) clearTimeout(saveTimeout);
+		saveTimeout = null;
+		await writes;
+		if (dirty !== persisted) await writeChanges();
+		if (dirty !== persisted) throw new Error('Uncommitted character changes');
 	}
 
 	// Tell other windows we persisted, so they rehydrate instead of sitting on
@@ -158,7 +168,8 @@ function createCharacterStore() {
 	async function syncFromStorage(): Promise<void> {
 		isSyncing = true;
 		try {
-			state = await getCharacterState();
+			const fresh = await getCharacterState();
+			if (dirty === persisted) state = fresh;
 		} catch (e) {
 			console.error('Failed to sync character state:', e);
 		} finally {
@@ -423,8 +434,8 @@ function createCharacterStore() {
 				if (isLoading) return;
 				// Flush a pending local save first so its changes go through the
 				// storage merge instead of being dropped by the rehydrate.
-				if (saveTimeout) {
-					await save(true);
+				if (dirty !== persisted) {
+					try { await flushForSwitch(); } catch { return; }
 				}
 				await syncFromStorage();
 			};
@@ -485,6 +496,7 @@ function createCharacterStore() {
 		// Actions
 		loadState,
 		save,
+		flushForSwitch,
 		updatePersona,
 		applyUpdates,
 		setRelationshipStage,

@@ -1,5 +1,5 @@
 import Dexie, { type EntityTable } from 'dexie';
-import { STORAGE_INVENTORY } from './storage-inventory';
+import { STORAGE_INVENTORY, type Inventory } from './storage-inventory';
 import type { CharacterState } from '$lib/types/character';
 import type { Fact, SessionSummary, ConversationTurn, Reminder } from '$lib/types/memory';
 import type { CompletedEventRecord } from '$lib/types/events';
@@ -29,11 +29,7 @@ export interface DBReminder extends Omit<Reminder, 'id'> {
 	id?: number;
 }
 
-// Legacy persona storage keys (for migration)
-const LEGACY_PERSONA_CARDS_KEY = STORAGE_INVENTORY.localStorage.legacyPersonaCards;
-const LEGACY_PERSONA_ACTIVE_KEY = STORAGE_INVENTORY.localStorage.legacyPersonaActiveId;
-
-class UtsuwaDatabase extends Dexie {
+export class UtsuwaDatabase extends Dexie {
 	characterStates!: EntityTable<DBCharacterState, 'id'>;
 	facts!: EntityTable<DBFact, 'id'>;
 	sessions!: EntityTable<DBSessionSummary, 'id'>;
@@ -41,8 +37,10 @@ class UtsuwaDatabase extends Dexie {
 	completedEvents!: EntityTable<DBCompletedEvent, 'id'>;
 	reminders!: EntityTable<DBReminder, 'id'>;
 
-	constructor() {
-		super(STORAGE_INVENTORY.indexedDb);
+	constructor(names: Inventory = STORAGE_INVENTORY) {
+		super(names.indexedDb);
+		const LEGACY_PERSONA_CARDS_KEY = names.localStorage.legacyPersonaCards;
+		const LEGACY_PERSONA_ACTIVE_KEY = names.localStorage.legacyPersonaActiveId;
 
 		// Version 1: Original multi-persona schema (legacy)
 		this.version(1).stores({

@@ -1,3 +1,4 @@
+import { profileSession } from '$lib/profiles/runtime';
 import { browser } from '$app/environment';
 import { webSpeechService } from '$lib/services/stt/web-speech';
 import { openAiSttService } from '$lib/services/stt/openai-stt';
@@ -50,6 +51,7 @@ function createSttStore() {
 	}
 
 	async function startListening(onComplete: (text: string) => void) {
+	if (profileSession.paused) return;
 		if (!browser) return;
 		if (isListening || isTranscribing) return;
 

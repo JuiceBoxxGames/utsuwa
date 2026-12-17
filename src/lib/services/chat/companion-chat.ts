@@ -1,3 +1,4 @@
+import { profileSession } from '$lib/profiles/session';
 // The one companion send/stream pipeline, shared by the main app and the
 // desktop overlay. Both pages used to carry ~180 near-identical lines each,
 // which had already drifted (the overlay forgot to filter empty messages). This
@@ -253,6 +254,7 @@ export async function sendCompanionMessage(
 	hooks: CompanionChatHooks,
 	options: SendCompanionMessageOptions = {}
 ): Promise<void> {
+	if (profileSession.paused) return;
 	const {
 		systemEvent = false,
 		stallTimeoutMs = 90_000,

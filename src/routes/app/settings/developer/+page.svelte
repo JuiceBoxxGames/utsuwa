@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { profilesEnabled } from '$lib/profiles/runtime';
 	import { rangeProgress } from '$lib/utils/range-progress';
 	import Select from '$lib/components/ui/Select.svelte';
 	import { onDestroy } from 'svelte';
@@ -208,6 +209,7 @@
 	// Clear all VRM storage (IndexedDB)
 	let clearingStorage = $state(false);
 	async function clearVrmStorage() {
+		if (profilesEnabled) return goto('/app/settings/data');
 		clearingStorage = true;
 		try {
 			const vrmStorage = localforage.createInstance({ ...STORAGE_INVENTORY.localforage.vrm });
@@ -229,6 +231,7 @@
 
 	// Clear all character data
 	async function clearCharacterData() {
+		if (profilesEnabled) return goto('/app/settings/data');
 		try {
 			indexedDB.deleteDatabase(STORAGE_INVENTORY.indexedDb);
 			window.location.reload();
@@ -342,6 +345,9 @@
 		<!-- Storage -->
 		<section class="section">
 			<h3>{m.app_set_dev_storage()}</h3>
+			{#if profilesEnabled}
+				<a class="btn btn-secondary" href="/app/settings/data">{m.app_set_data_settings()}</a>
+			{:else}
 			<p class="hint">{m.app_set_dev_storage_hint()}</p>
 			<div class="quick-actions">
 				<button class="btn btn-sm btn-danger" onclick={clearVrmStorage} disabled={clearingStorage}>
@@ -351,6 +357,7 @@
 					{m.app_set_dev_reset_character()}
 				</button>
 			</div>
+			{/if}
 		</section>
 
 		<!-- Available Expressions Info -->

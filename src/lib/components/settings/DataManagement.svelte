@@ -1,4 +1,8 @@
 <script lang="ts">
+	import { profilesEnabled } from '$lib/profiles/runtime';
+	import { availableName } from '$lib/profiles/catalog';
+	import { profileManager, profileError } from '$lib/profiles/manager.svelte';
+	import LocalBackups from '$lib/profiles/LocalBackups.svelte';
 	import { Icon } from '$lib/components/ui';
 	import { m } from '$lib/paraglide/messages';
 	import SettingsSection from './SettingsSection.svelte';
@@ -23,7 +27,11 @@
 
 	let importFile = $state<File | null>(null);
 	let importPreview = $state<SaveFilePreview | null>(null);
-	let importMode = $state<'merge' | 'replace'>('replace');
+	let importMode = $state<'new' | 'merge' | 'replace'>(profilesEnabled ? 'new' : 'replace');
+	let confirmName = $state('');
+	let clearName = $state('');
+	let clearError = $state('');
+	const active = $derived(profileManager.active.name);
 	let importError = $state<string | null>(null);
 	let importSuccess = $state<{ imported: number; skipped: number } | null>(null);
 	let exportMessage = $state<{ kind: 'success' | 'error'; text: string } | null>(null);
@@ -56,6 +64,8 @@
 		if (!file) return;
 
 		importFile = file;
+		confirmName = '';
+		if (profilesEnabled) importMode = 'new';
 		importError = null;
 		importSuccess = null;
 		importPreview = null;
@@ -104,6 +114,17 @@
 				reader.readAsText(importFile!);
 			});
 
+			if (profilesEnabled) {
+				const mode = importMode;
+				if (mode === 'new') {
+					const name = availableName(importPreview.characterName, profileManager.profiles);
+					await profileManager.create({ name, save: saveFile });
+				} else if (confirmName === active) {
+					await profileManager.changeData(async () => { await importSave(saveFile, mode); });
+				}
+				return;
+			}
+			if (importMode === 'new') return;
 			const result = await importSave(saveFile, importMode);
 			importSuccess = result;
 			importFile = null;
@@ -114,7 +135,7 @@
 				window.location.reload();
 			}, 1500);
 		} catch (e) {
-			importError = e instanceof Error ? e.message : m.app_data_import_failed();
+			importError = profilesEnabled ? profileError(e) : e instanceof Error ? e.message : m.app_data_import_failed();
 		} finally {
 			isImporting = false;
 		}
@@ -130,6 +151,7 @@
 
 	async function handleClear() {
 		if (!showClearConfirm) {
+			clearName = clearError = '';
 			showClearConfirm = true;
 			return;
 		}
@@ -137,9 +159,11 @@
 		isClearing = true;
 		try {
 			// Reloads the page when it finishes
-			await clearAllData();
+			if (profilesEnabled) {
+				if (clearName === active) await profileManager.reset();
+			} else await clearAllData();
 		} catch (e) {
-			console.error('Clear failed:', e);
+			clearError = profileError(e);
 		} finally {
 			isClearing = false;
 		}
@@ -163,8 +187,10 @@
 	</p></header>
 
 	<div class="actions">
+		{#if profilesEnabled}<LocalBackups />{/if}
+
 		<!-- Export -->
-		<SettingsSection title={m.app_data_export_title()} description={m.app_data_export_description()}>
+		<SettingsSection title={m.app_data_export_title()} description={m.app_profile_export_detail()}>
 			<Button variant="secondary" onclick={handleExport} disabled={isExporting}>
 				{#snippet children()}
 					{#if isExporting}
@@ -239,6 +265,13 @@
 					</div>
 
 					<div class="import-mode">
+						{#if profilesEnabled}
+							<label class="mode-option">
+								<input type="radio" bind:group={importMode} value="new" />
+								<span class="mode-label">{m.app_profile_import()}</span>
+								<span class="mode-description">{m.app_profile_import_hint()}</span>
+							</label>
+						{/if}
 						<label class="mode-option">
 							<input type="radio" bind:group={importMode} value="replace" />
 							<span class="mode-label">{m.app_data_replace()}</span>
@@ -251,11 +284,14 @@
 						</label>
 					</div>
 
+					{#if profilesEnabled && importMode !== 'new'}
+						<label class="target-name">{m.app_profile_confirm_target({ name: active })}<input class="settings-field" autocomplete="off" bind:value={confirmName} /></label>
+					{/if}
 					<div class="import-actions">
 						<Button variant="secondary" onclick={cancelImport}>
 							{#snippet children()}{m.app_data_cancel()}{/snippet}
 						</Button>
-						<Button onclick={handleImport} disabled={isImporting}>
+						<Button onclick={handleImport} disabled={isImporting || (profilesEnabled && importMode !== 'new' && confirmName !== active)}>
 							{#snippet children()}
 								{#if isImporting}
 									{m.app_data_importing()}
@@ -271,23 +307,27 @@
 		</SettingsSection>
 
 		<!-- Clear Data -->
-		<SettingsSection title={m.app_data_clear_title()} description={m.app_data_clear_description()}>
+		<SettingsSection title={profilesEnabled ? m.app_profile_reset({ name: active }) : m.app_data_clear_title()} description={profilesEnabled ? m.app_profile_reset_hint() : m.app_data_clear_description()}>
 
 			{#if showClearConfirm}
 				<div class="confirm-message" transition:pop={{ duration: 200, y: 6 }}>
 					<Icon name="warning" size={16} />
-					{m.app_data_clear_confirm()}
+					{profilesEnabled ? m.app_profile_reset_confirm({ name: active }) : m.app_data_clear_confirm()}
 				</div>
+				{#if profilesEnabled}
+					<input class="settings-field" aria-label={m.app_profile_label()} autocomplete="off" bind:value={clearName} />
+				{/if}
+				{#if clearError}<p role="alert">{clearError}</p>{/if}
 				<div class="confirm-actions">
 					<Button variant="secondary" onclick={() => (showClearConfirm = false)}>
 						{#snippet children()}{m.app_data_cancel()}{/snippet}
 					</Button>
-					<Button variant="danger" onclick={handleClear} disabled={isClearing}>
+					<Button variant="danger" onclick={handleClear} disabled={isClearing || (profilesEnabled && clearName !== active)}>
 						{#snippet children()}
 							{#if isClearing}
 								{m.app_data_clearing()}
 							{:else}
-								{m.app_data_delete_everything()}
+								{profilesEnabled ? m.app_profile_reset({ name: active }) : m.app_data_delete_everything()}
 							{/if}
 						{/snippet}
 					</Button>
@@ -296,7 +336,7 @@
 				<Button variant="danger" onclick={handleClear}>
 					{#snippet children()}
 						<Icon name="trash" size={16} />
-						{m.app_data_clear_title()}
+						{profilesEnabled ? m.app_profile_reset({ name: active }) : m.app_data_clear_title()}
 					{/snippet}
 				</Button>
 			{/if}
@@ -305,6 +345,7 @@
 </div>
 
 <style>
+	.target-name { display: grid; gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
 	.data-management { display: flex; flex-direction: column; gap: 28px; }
 
 	.actions { display: flex; flex-direction: column; gap: 24px; }

@@ -1,0 +1,76 @@
+import Dexie from 'dexie';
+import localforage from 'localforage';
+import { UtsuwaDatabase } from '$lib/db';
+import type { SaveFile, LegacySaveFile } from '$lib/db/export';
+import { listProfileTargets, storageFor } from '$lib/db/storage-inventory';
+import { createDefaultCharacterState } from '$lib/engine/character-defaults';
+import type { AppMode } from '$lib/types/character';
+import { restoreBackup } from './backup';
+import { ORIGINAL, type Profile } from './catalog';
+import { inspectProfile } from './directory';
+
+export type NewProfile = {
+	name: string;
+	avatar: string;
+	mode: AppMode;
+	provider?: { id: string; apiKey?: string; baseUrl?: string };
+} | { name: string; backup: string } | { name: string; save: SaveFile | LegacySaveFile };
+
+export async function discardProfile(id: string) {
+	if (id === ORIGINAL) throw new Error('Protected original save');
+	const storage = storageFor(id);
+	const targets = listProfileTargets(storage, Object.keys(localStorage));
+	for (const key of targets.localStorage) localStorage.removeItem(key);
+	sessionStorage.removeItem(storage.sessionDraft);
+	await Dexie.delete(storage.indexedDb);
+	for (const asset of targets.localforage) {
+		await localforage.dropInstance({ name: asset.name });
+	}
+}
+
+// No changes to the live directory until the new stores can be read back.
+export async function stageProfile(draft: NewProfile): Promise<Profile> {
+	const id = crypto.randomUUID();
+	const names = storageFor(id);
+	const profile: Profile = { id, name: draft.name.trim() };
+	if (await Dexie.exists(names.indexedDb)) throw new Error('Profile already exists');
+	const destination = new UtsuwaDatabase(names);
+	try {
+		if ('backup' in draft) {
+			await restoreBackup(draft.backup, destination, id);
+		} else if ('save' in draft) {
+			const { importSave } = await import('$lib/db/export');
+			await importSave(draft.save, 'replace', destination);
+		} else {
+			const state = createDefaultCharacterState();
+			state.name = profile.name;
+			state.appMode = draft.mode;
+			if (draft.mode === 'companion') state.relationshipStage = 'companion';
+			state.lastInteraction = new Date();
+			await destination.characterStates.add(state);
+			const gallery = localforage.createInstance(names.localforage.vrm);
+			await gallery.setItem('active-model-id', draft.avatar);
+			if (await gallery.getItem('active-model-id') !== draft.avatar) throw new Error('Avatar save failed');
+			profile.avatar = draft.avatar;
+			// Copy only the selected connection. No model, voice, cached model
+			// metadata, generation options or other providers follow it.
+			if (draft.provider) {
+				const { id: provider, apiKey, baseUrl } = draft.provider;
+				const settings = JSON.stringify({
+					addedProviders: { [provider]: true },
+					providerConfigs: { [provider]: { apiKey, baseUrl } }
+				});
+				localStorage.setItem(names.localStorage.settings, settings);
+				if (localStorage.getItem(names.localStorage.settings) !== settings) throw new Error('Provider save failed');
+			}
+		}
+		await inspectProfile(id);
+		return profile;
+	} catch (error) {
+		destination.close();
+		await discardProfile(id).catch(() => {});
+		throw error;
+	} finally {
+		destination.close();
+	}
+}

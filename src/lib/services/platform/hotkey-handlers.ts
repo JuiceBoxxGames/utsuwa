@@ -36,6 +36,10 @@ let isPTTActive = false;
 export async function initializeHotkeys(config?: Partial<HotkeyConfig>): Promise<void> {
 	if (!browser || !isTauri()) return;
 
+	// A profile switch reloads the overlay. The old JS callbacks are gone,
+	// but the desktop shortcut plugin outlives the WebView.
+	const { unregisterAll } = await import('@tauri-apps/plugin-global-shortcut');
+	await unregisterAll().catch(error => console.warn('Could not refresh shortcuts', error));
 	const hotkeys = { ...DEFAULT_HOTKEYS, ...config };
 
 	// Push-to-talk: hold to record, release to send

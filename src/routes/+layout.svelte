@@ -2,6 +2,7 @@
 	import '@fontsource-variable/inter';
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import { profilesEnabled } from '$lib/profiles/runtime';
 	import { applyColorMode, getColorMode } from '$lib/utils/color-mode';
 	import { isMarketingRoute } from '$lib/utils/marketing-routes';
 	import { isTauri } from '$lib/services/platform';
@@ -113,4 +114,10 @@
 
 {#if !redirecting}
 	{@render children()}
+{/if}
+
+{#if profilesEnabled}
+	{#await import('$lib/profiles/ProfileBoundary.svelte') then boundary}
+		<boundary.default />
+	{/await}
 {/if}

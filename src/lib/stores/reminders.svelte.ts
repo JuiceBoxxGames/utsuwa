@@ -1,3 +1,4 @@
+import { profileSession } from '$lib/profiles/runtime';
 import { browser } from '$app/environment';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import { db } from '$lib/db';
@@ -75,7 +76,15 @@ async function cleanupOldReminders() {
 	}
 }
 
+let checking = false;
 async function checkReminders() {
+	if (profileSession.paused || checking) return;
+	checking = true;
+	try { await pollDueReminders(); }
+	finally { checking = false; }
+}
+
+async function pollDueReminders() {
 	const now = Date.now();
 	const nowDate = new Date(now);
 	// Query all non-executed due reminders regardless of session so missed timers
@@ -121,7 +130,7 @@ async function checkReminders() {
 
 	if (now - lastCleanupAt > CLEANUP_INTERVAL_MS) {
 		lastCleanupAt = now;
-		cleanupOldReminders().catch((e) => console.error('[Reminders] Cleanup error:', e));
+		await cleanupOldReminders().catch((e) => console.error('[Reminders] Cleanup error:', e));
 	}
 }
 
@@ -241,6 +250,7 @@ export function addReminderFiredListener(callback: (reminder: Reminder) => void)
 }
 
 export const reminderStore = {
+	get checking() { return checking; },
 	get upcoming() {
 		return upcoming;
 	},

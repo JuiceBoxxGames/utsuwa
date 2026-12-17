@@ -1,5 +1,7 @@
+import { profilesEnabled } from '$lib/profiles/runtime';
+import { ORIGINAL } from '$lib/profiles/catalog';
 import { browser } from '$app/environment';
-import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
+import { STORAGE_INVENTORY, DEVICE_HOTKEYS, storageFor } from '$lib/db/storage-inventory';
 import type { ProviderConfig } from '$lib/types';
 import {
 	LLM_PROVIDERS,
@@ -64,6 +66,19 @@ function createSettingsStore() {
 		}
 	}
 
+	// Earlier versions bundled shortcuts with the provider credentials. Read
+	// only the original shortcuts and keep future edits in device preferences.
+	function loadDeviceHotkeys() {
+		if (!profilesEnabled) return;
+		try {
+			const saved = localStorage.getItem(DEVICE_HOTKEYS);
+			const shared = saved ? JSON.parse(saved)
+				: JSON.parse(localStorage.getItem(storageFor(ORIGINAL).localStorage.settings) ?? '{}').hotkeys;
+			hotkeys = { ...DEFAULT_HOTKEYS, ...shared };
+		} catch { hotkeys = { ...DEFAULT_HOTKEYS }; }
+	}
+	loadDeviceHotkeys();
+
 	function save() {
 		if (browser) {
 			localStorage.setItem(
@@ -80,12 +95,13 @@ function createSettingsStore() {
 	// Sync settings across windows (main ↔ overlay)
 	if (browser) {
 		window.addEventListener('storage', (e) => {
+			if (e.key === DEVICE_HOTKEYS) loadDeviceHotkeys();
 			if (e.key === STORAGE_INVENTORY.localStorage.settings && e.newValue) {
 				try {
 					const parsed = JSON.parse(e.newValue);
 					providerConfigs = parsed.providerConfigs ?? {};
 					addedProviders = parsed.addedProviders ?? {};
-					hotkeys = { ...DEFAULT_HOTKEYS, ...parsed.hotkeys };
+					if (!profilesEnabled) hotkeys = { ...DEFAULT_HOTKEYS, ...parsed.hotkeys };
 				} catch {
 					// Ignore malformed data from other window
 				}
@@ -246,12 +262,17 @@ function createSettingsStore() {
 	// Hotkey configuration
 	function setHotkey(action: keyof HotkeyConfig, shortcut: string) {
 		hotkeys[action] = shortcut;
-		save();
+		saveHotkeys();
+	}
+
+	function saveHotkeys() {
+		if (profilesEnabled) localStorage.setItem(DEVICE_HOTKEYS, JSON.stringify(hotkeys));
+		else save();
 	}
 
 	function resetHotkeys() {
 		hotkeys = { ...DEFAULT_HOTKEYS };
-		save();
+		saveHotkeys();
 	}
 
 	return {

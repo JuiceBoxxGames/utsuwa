@@ -22,6 +22,8 @@ import type {
 import type { Fact, SessionSummary, ConversationTurn } from '$lib/types/memory';
 import type { CompletedEventRecord } from '$lib/types/events';
 
+const activeDatabase = db;
+
 export const SAVE_FILE_VERSION = '2.0';
 
 // V2 SaveFile - single companion architecture
@@ -109,7 +111,8 @@ export async function exportSave(): Promise<SaveFile> {
 
 export async function importSave(
 	saveFile: SaveFile | LegacySaveFile,
-	mode: 'merge' | 'replace'
+	mode: 'merge' | 'replace',
+	db = activeDatabase
 ): Promise<{ imported: number; skipped: number }> {
 	let imported = 0;
 	let skipped = 0;
@@ -278,7 +281,7 @@ export async function importSave(
 	);
 
 	// Reload character store to pick up imported data
-	await characterStore.loadState();
+	if (db === activeDatabase) await characterStore.loadState();
 
 	return { imported, skipped };
 }

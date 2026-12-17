@@ -1,0 +1,192 @@
+import { m } from '$lib/paraglide/messages';
+import { db } from '$lib/db';
+import { STORAGE_INVENTORY, listProfileTargets, storageFor } from '$lib/db/storage-inventory';
+import { createDefaultCharacterState } from '$lib/engine/character-defaults';
+import localforage from 'localforage';
+import { characterStore } from '$lib/stores/character.svelte';
+import { chatDraftStore } from '$lib/stores/chat-draft.svelte';
+import { chatStore } from '$lib/stores/chat.svelte';
+import { sttStore } from '$lib/stores/stt.svelte';
+import { ttsStore } from '$lib/stores/tts.svelte';
+import { reminderStore } from '$lib/stores/reminders.svelte';
+import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
+import { catalogFor, sameName, updateCatalog, ORIGINAL, type Catalog, type ProfileChange } from './catalog';
+import { coordinate, SwitchFailure, type Failure } from './coordination';
+import { commitDirectory, readDirectory } from './directory';
+import { discardProfile, stageProfile, type NewProfile } from './data';
+import { makeBackup } from './backup';
+import { profilesEnabled, profileSession } from './runtime';
+
+const errors: Record<Failure, () => string> = {
+	busy: m.app_profile_busy,
+	photos: m.app_profile_photos,
+	save: m.app_profile_save_failed,
+	peer: m.app_profile_peer_error,
+	destination: m.app_profile_unavailable,
+	backup: m.app_profile_backup_error,
+	name: m.app_profile_duplicate
+};
+
+export function profileError(error: unknown) {
+	return errors[error instanceof SwitchFailure ? error.kind : 'destination']();
+}
+
+let catalog = $state.raw<Catalog | null>(profileSession.catalog);
+const initialActivation = profileSession.catalog?.activation ?? '';
+const current = $derived(catalog ?? catalogFor(characterStore.name, vrmGalleryStore.activeModelId ?? undefined));
+let busy = $state(false);
+let reloading = false;
+let coordinator: ReturnType<typeof coordinate> | undefined;
+
+async function pause(remote: boolean) {
+	if (chatStore.isLoading || sttStore.isListening || sttStore.isTranscribing || reminderStore.checking ||
+		profileSession.pending || (remote && document.querySelector('[role=dialog][data-state=open]'))) {
+		throw new SwitchFailure('busy');
+	}
+	if (chatDraftStore.pending.length) throw new SwitchFailure('photos');
+	profileSession.paused = busy = true;
+	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	document.body.inert = true;
+	try {
+		chatDraftStore.rememberDraft();
+		await characterStore.flushForSwitch();
+		await vrmGalleryStore.whenReady();
+		// The user may have opened Character directly on a first install.
+		if (!catalog && !await db.characterStates.count()) {
+			await characterStore.save(true);
+			await characterStore.flushForSwitch();
+		}
+	} catch { throw new SwitchFailure('save'); }
+}
+
+function resume() {
+	if (reloading) return;
+	document.body.inert = false;
+	profileSession.paused = busy = false;
+}
+
+function reload() {
+	if (reloading) return;
+	reloading = true;
+	profileSession.paused = busy = true;
+	document.body.inert = true;
+	characterStore.haltSaves();
+	ttsStore.stop();
+	window.location.reload();
+}
+
+async function sync() {
+	try {
+		const next = await readDirectory();
+		if (next && catalog) {
+			for (const old of catalog.profiles) {
+				if (!next.profiles.some(p => p.id === old.id)) sessionStorage.removeItem(storageFor(old.id).sessionDraft);
+			}
+		}
+		if ((next?.activation ?? '') !== initialActivation || (!next && catalog)) {
+			if (next?.active === current.active) sessionStorage.removeItem(STORAGE_INVENTORY.sessionDraft);
+			reload();
+		}
+		else if (next && next.revision > (catalog?.revision ?? 0)) catalog = next;
+	} catch {
+		// A broken directory must go through the read-only recovery screen.
+		reload();
+	}
+}
+
+function start() {
+	if (!profilesEnabled) return;
+	coordinator = coordinate({ activation: () => initialActivation, pause, resume, sync });
+	return () => {
+		coordinator?.close();
+		coordinator = undefined;
+	};
+}
+
+function exclusive(work: Parameters<ReturnType<typeof coordinate>['run']>[0]) {
+	if (!coordinator || reloading) throw new SwitchFailure('busy');
+	return coordinator.run(work);
+}
+
+function checkName(name: string, except?: string) {
+	if (!name.trim() || name.trim().length > 64 || current.profiles.some(p => p.id !== except && sameName(p.name, name))) {
+		throw new SwitchFailure('name');
+	}
+}
+
+async function backup() {
+	try {
+		const profile = current.profiles.find(p => p.id === current.active)!;
+		await makeBackup(db, { ...profile, avatar: vrmGalleryStore.activeModelId ?? undefined });
+	} catch { throw new SwitchFailure('backup'); }
+}
+
+async function create(draft: NewProfile) {
+	checkName(draft.name);
+	await exclusive(async verify => {
+		let base = current;
+		// Publish the original binding before allocating any new stores. If the
+		// app quits during creation it still reopens the existing companion.
+		if (base.profiles.length === 1) await backup();
+		if (!catalog) {
+			const first = { ...base, revision: 1 };
+			await commitDirectory(0, first);
+			catalog = base = first;
+		}
+		const profile = await stageProfile(draft);
+		try {
+			const next = updateCatalog(base, { type: 'add', profile });
+			await verify(next);
+			await commitDirectory(base.revision, next);
+		} catch (e) {
+			await discardProfile(profile.id).catch(() => {});
+			throw e;
+		}
+	});
+}
+
+async function change(command: Exclude<ProfileChange, { type: 'add' }>) {
+	if (command.type === 'rename') checkName(command.name, command.id);
+	await exclusive(async verify => {
+		const base = current;
+		const next = updateCatalog(base, command);
+		if (command.type === 'activate') await verify(next);
+		await commitDirectory(base.revision, next);
+		if (command.type === 'remove') await discardProfile(command.id);
+	});
+}
+
+// Cross-database changes cannot share an IndexedDB transaction. Verify a
+// recovery copy first, and force both windows to discard stale state on exit.
+async function changeData(work: () => Promise<void>) {
+	await exclusive(async verify => {
+		await backup();
+		const base = current;
+		const next = updateCatalog(base, { type: 'activate', id: base.active });
+		await verify(next);
+		await work();
+		await commitDirectory(base.revision, next);
+	});
+}
+
+async function reset() {
+	await changeData(async () => {
+		const targets = listProfileTargets(STORAGE_INVENTORY, Object.keys(localStorage));
+		await db.transaction('rw', db.tables, async () => {
+			await Promise.all(db.tables.map(table => table.clear()));
+			await db.characterStates.add(createDefaultCharacterState());
+		});
+		for (const store of targets.localforage) await localforage.createInstance(store).clear();
+		for (const key of targets.localStorage) localStorage.removeItem(key);
+	});
+}
+
+export const profileManager = {
+	get active() { return current.profiles.find(p => p.id === current.active)!; },
+	get profiles() { return current.profiles; },
+	get visible() { return current.profiles.filter(p => !p.archived); },
+	get original() { return current.active === ORIGINAL; },
+	get busy() { return busy; },
+	start, create, change, changeData, reset,
+	backup: () => exclusive(backup)
+};

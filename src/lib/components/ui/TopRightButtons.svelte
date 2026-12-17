@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { profilesEnabled } from '$lib/profiles/runtime';
 	import { goto } from '$app/navigation';
 	import { m } from '$lib/paraglide/messages';
 	import { Icon } from '$lib/components/ui';
@@ -135,6 +136,11 @@
 
 <div class="top-right-buttons" bind:this={rootEl}>
 	<div class="button-row">
+		{#if profilesEnabled}
+			{#await import('$lib/profiles/SwitchCompanion.svelte') then picker}
+				<picker.default />
+			{/await}
+		{/if}
 		<div class="reminder-wrapper">
 			<button
 				class="btn btn-secondary btn-icon reminder-trigger"
