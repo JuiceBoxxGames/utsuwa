@@ -5,6 +5,7 @@
 	import { ProviderDropdown, ModelDropdown } from '$lib/components/ui';
 	import OmniVoiceSettings from './OmniVoiceSettings.svelte';
 	import SettingsSection from './SettingsSection.svelte';
+	import LokutorVoice from './LokutorVoice.svelte';
 	import { checkTTSProviderHealth } from '$lib/services/providers/health-check';
 	import type { TtsSettingsState } from '$lib/stores/ai-services-settings.svelte';
 	import { m } from '$lib/paraglide/messages';
@@ -45,7 +46,9 @@
 					</div>
 				{/if}
 
-				{#if !provider?.isLocal}
+				{#if provider?.id === 'lokutor'}
+					<LokutorVoice {state} />
+				{:else if !provider?.isLocal}
 					<div class="ai-field">
 						<span class="settings-label">{m.app_set_model()}</span>
 						<ModelDropdown

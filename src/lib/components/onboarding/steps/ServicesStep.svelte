@@ -8,6 +8,7 @@
 	import { getLLMProvider, getTTSProvider } from '$lib/services/providers/registry';
 	import { debounce } from '$lib/services/providers/use-model-fetch';
 	import { DOCS_URL } from '$lib/config/site';
+	import LokutorVoice from '$lib/components/settings/LokutorVoice.svelte';
 	import { isTauri } from '$lib/services/platform';
 	import { m } from '$lib/paraglide/messages';
 
@@ -166,7 +167,9 @@
 					oninput={(e) => tts.handleApiKeyChange(ttsProvider.id, e.currentTarget.value)} onblur={tts.handleTTSApiKeyBlur} />
 			{/if}
 
-			{#if ttsSettings.activeProvider && !ttsProvider?.isLocal}
+			{#if ttsProvider?.id === 'lokutor'}
+				<LokutorVoice state={tts} />
+			{:else if ttsSettings.activeProvider && !ttsProvider?.isLocal}
 				<ModelDropdown models={tts.ttsModels} value={ttsSettings.activeModel} onSelect={(id) => tts.setSpeech('activeModel', id)} placeholder={m.app_onb_select_model()}
 					isLoading={tts.ttsIsLoading} onRefresh={tts.ttsHasApiKey ? tts.fetchTTSModels : undefined}
 					disabled={!tts.ttsHasApiKey} disabledMessage={m.app_onb_enter_key_first()} />

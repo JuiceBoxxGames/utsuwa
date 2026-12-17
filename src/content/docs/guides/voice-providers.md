@@ -1,6 +1,6 @@
 ---
 title: Voice Providers
-description: Set up her voice with ElevenLabs, OpenAI TTS, Fish Audio, or a local engine, and set up voice input with a local server, Groq, OpenAI, or the browser.
+description: Set up her voice with ElevenLabs, OpenAI TTS, Fish Audio, Lokutor or a local engine. Use a local server, Groq, OpenAI or the browser for voice input.
 ---
 
 # Voice Providers
@@ -16,10 +16,11 @@ Open Settings > TTS and turn on **Speech (TTS)**. Pick a provider, then fill in 
 | ElevenLabs | API key | Cloud |
 | OpenAI TTS | API key | Cloud |
 | Fish Audio | API key | Cloud |
+| Lokutor | Its own API key | Cloud |
 | Local TTS | A local OpenAI-compatible speech server | Your machine |
 | OmniVoice | The local OmniVoice proxy | Your machine |
 
-API keys stay on your device. The **Model** dropdown stays disabled until you enter a key.
+Utsuwa saves keys on your device and uses them to authorize requests. On the web, some providers use a Utsuwa server to forward those requests. The **Model** dropdown stays disabled until you enter a key.
 
 ### ElevenLabs
 
@@ -43,6 +44,14 @@ The settings page has no voice picker for OpenAI TTS. It uses the Alloy voice.
 **The free model.** S2.1 Pro Free works on any key, even one without credits. The other models need credits on your Fish Audio account. Without them, Fish Audio answers with an error 402. Switch to S2.1 Pro Free or add credits.
 
 **Why web goes through a proxy.** Fish Audio's speech API does not allow calls from a browser. On the web, Utsuwa sends each request through its own server, which passes it to Fish Audio unchanged and stores nothing. The desktop app calls Fish Audio directly.
+
+### Lokutor
+
+Select **Lokutor**, enter a Lokutor API key and pick a voice. The ten built-in choices start with Claire. Utsuwa checks the [public voice list](https://api.lokutor.com/v1/audio/voices) without sending a key. If the lookup fails, you can still use the built-in list.
+
+Lokutor uses [Versa 2.0](https://api.lokutor.com/v1/models). It takes up to 5,000 characters per request and returns a complete MP3. There is no speed control. The voices support English, Spanish, Catalan, Galician, Basque, Portuguese, French, Italian, German, Dutch, Polish, Romanian and Russian. Japanese, Chinese and Korean are unavailable.
+
+When you enable spoken replies with Lokutor, each request sends your Lokutor key, the reply text and the voice ID to `api.lokutor.com`. On the web, the Utsuwa server forwards the request. Desktop sends it directly. Check [Lokutor's privacy policy](https://www.lokutor.com/privacy-policy/) before using it with sensitive replies.
 
 ### Local TTS and OmniVoice
 

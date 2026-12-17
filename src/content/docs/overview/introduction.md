@@ -24,7 +24,7 @@ Utsuwa gives you a 3D avatar that speaks, remembers your conversations, and reac
 ## What She Can Do
 
 - **Chat with any model.** OpenAI, Anthropic, Google, DeepSeek, xAI, any OpenAI-compatible endpoint (OpenRouter, Together, vLLM), or a local model through Ollama or LM Studio.
-- **Speak.** ElevenLabs, OpenAI TTS, Fish Audio, a local OpenAI-compatible server such as Kokoro-FastAPI, or OmniVoice, which can switch voices for foreign words. Her mouth follows the audio. See [Voice Providers](/docs/guides/voice-providers).
+- **Speak.** ElevenLabs, OpenAI TTS, Fish Audio, Lokutor, a local OpenAI-compatible server such as Kokoro-FastAPI, or OmniVoice, which can switch voices for foreign words. Her mouth follows the audio. See [Voice Providers](/docs/guides/voice-providers).
 - **Listen.** A local Whisper server, Groq, OpenAI, or the browser's built-in speech recognition.
 - **Remember.** She saves what you tell her and finds it again by meaning, on your device. Browse it in Settings > Memory. See [Memory](/docs/guides/memory).
 - **Show how she feels.** Her face follows her mood, and she can flash a quick reaction or play a gesture from her animation library, including `.vrma` files you upload. See [Animations](/docs/guides/animations) and [Expressions and Moments](/docs/guides/expressions-and-moments).

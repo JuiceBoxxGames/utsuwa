@@ -164,10 +164,12 @@ Settings > TTS configures her voice. The page header reads **Text-to-Speech**.
 | Control | What it does | Default |
 |---|---|---|
 | Speech (TTS) | Turns spoken replies on. | Off |
-| Provider | ElevenLabs, OpenAI TTS, Fish Audio, Local TTS, or OmniVoice. | None |
+| Provider | ElevenLabs, OpenAI TTS, Fish Audio, Lokutor, Local TTS or OmniVoice. | None |
 | API key | ElevenLabs, OpenAI TTS, and Fish Audio. | Empty |
 | Model | Cloud providers. Enter the key first. ElevenLabs and OpenAI TTS load models from your account. Fish Audio lists S2.1 Pro, S2.1 Pro Free, S2 Pro, S1, and Drama 3. | The first model in the list |
 | Voice ID | ElevenLabs and Fish Audio. Type a voice id or pick a suggestion. Fish Audio also accepts a fish.audio voice link. | Rachel (ElevenLabs), Sarah (Fish Audio) |
+
+**Lokutor** asks for its own API key and a [voice](/docs/guides/voice-providers#lokutor). It uses Versa 2.0 and starts with Claire. The model and speed controls do not apply.
 
 **Local TTS** shows three fields instead:
 

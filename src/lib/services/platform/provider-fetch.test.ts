@@ -86,3 +86,8 @@ test('withoutOrigin asks the plugin to drop Origin and keeps every other header'
 	}
 	assert.equal(new Headers(withoutOrigin(undefined).headers).get('origin'), '');
 });
+
+test('a request that disallows redirects also disables them in the desktop HTTP client', () => {
+	assert.equal(withoutOrigin({ redirect: 'error' }).maxRedirections, 0);
+	assert.equal(withoutOrigin({}).maxRedirections, undefined);
+});

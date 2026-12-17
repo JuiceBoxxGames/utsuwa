@@ -43,7 +43,7 @@
 
 	// Group providers by category for TTS
 	const ttsCategories = [
-		{ id: 'cloud', label: () => m.app_ui_cat_cloud_tts(), providers: ['elevenlabs', 'openai-tts', 'fish-audio', 'azure-speech', 'deepgram', 'alibaba-cosyvoice', 'volcengine', 'comet-tts'] },
+		{ id: 'cloud', label: () => m.app_ui_cat_cloud_tts(), providers: ['elevenlabs', 'openai-tts', 'fish-audio', 'lokutor', 'azure-speech', 'deepgram', 'alibaba-cosyvoice', 'volcengine', 'comet-tts'] },
 		{ id: 'local', label: () => m.app_ui_cat_local_free(), providers: ['local-tts', 'omnivoice', 'web-speech', 'index-tts', 'browser-local', 'app-local'] },
 		{ id: 'generic', label: () => m.app_ui_cat_generic(), providers: ['openai-compatible-tts', 'player2-tts'] }
 	];

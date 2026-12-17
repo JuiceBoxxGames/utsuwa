@@ -1,5 +1,6 @@
 // Provider Registry - All LLM and TTS providers
 import { DEFAULT_CHAT_BASE_URLS } from './provider-defaults.ts';
+import { LOKUTOR_DEFAULTS } from '../tts/lokutor-api.ts';
 
 export interface ProviderMetadata {
 	id: string;
@@ -116,7 +117,7 @@ export const LLM_PROVIDERS: ProviderMetadata[] = [
 ];
 
 // ============================================
-// TTS PROVIDERS (5 total)
+// TTS PROVIDERS (6 total)
 // ============================================
 
 export const TTS_PROVIDERS: ProviderMetadata[] = [
@@ -197,6 +198,15 @@ export const TTS_PROVIDERS: ProviderMetadata[] = [
 			{ id: '5da7f24e9e274f91b2b677669c818ce9', name: 'Shiori (Japanese)' },
 			{ id: '297a6fd278df47c3b9da9bfdf55ac89a', name: 'Satoru (Japanese)' }
 		]
+	},
+	{
+		id: 'lokutor',
+		name: 'Lokutor',
+		description: 'Versa text-to-speech voices',
+		category: 'tts',
+		icon: 'lokutor',
+		requiresApiKey: true,
+		...LOKUTOR_DEFAULTS
 	},
 	// Local TTS - OpenAI-compatible server running on the user's machine
 	// (Kokoro-FastAPI, openedai-speech, etc). Voices/model are server-specific,

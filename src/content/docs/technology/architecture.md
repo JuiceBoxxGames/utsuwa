@@ -162,6 +162,7 @@ Text-to-speech runs after the reply is parsed. OmniVoice is the exception: it st
 - **ElevenLabs** (`elevenlabs.ts`), cloud, API key
 - **OpenAI TTS** (`openai-tts.ts`), cloud, API key
 - **Fish Audio** (`fish-audio.ts`), cloud, API key. Its TTS endpoint sends no CORS headers, so web posts to `/api/tts/fish-audio` and desktop uses the Tauri HTTP plugin
+- **Lokutor** (`lokutor.ts`) fetches the public catalog without a key. Web sends speech through `/api/tts/lokutor`. Desktop contacts Lokutor directly.
 - **Local TTS**, any OpenAI-compatible `/v1/audio/speech` server such as Kokoro-FastAPI. Default `http://localhost:8880/v1/`
 - **OmniVoice**, the local proxy in `tools/omnivoice`. Default `http://localhost:8881/v1/`
 
@@ -287,13 +288,14 @@ The save file from `src/lib/db/export.ts` covers the Dexie character, facts, ses
 
 ### Server Routes and Gates
 
-The web build has five server routes. None of them store data.
+The web build uses these routes to reach providers.
 
 | Route | Purpose | Gate |
 |-------|---------|------|
 | `/api/chat` | Streams chat for cloud providers | URL guard |
 | `/api/providers/models` | Lists models for cloud providers | URL guard |
 | `/api/tts/fish-audio` | Relays Fish Audio TTS to its fixed URL | None needed |
+| `/api/tts/lokutor` | Lists public voices or relays MP3 speech requests | Speech requires a Lokutor key and supported voice |
 | `/api/tts/local` | Relays Local TTS and OmniVoice speech | `ALLOW_LOCAL_PROVIDER_HOSTS=true` |
 | `/api/mcp/tools`, `/api/mcp/call` | MCP proxy | `MCP_ENABLED=server` |
 
@@ -380,7 +382,7 @@ Events only fire in Dating Sim Mode and never on system-event turns.
 
 ## Desktop Application (Tauri)
 
-The desktop app wraps the same SvelteKit build with Tauri v2. It uses the static build, so there are no server routes: chat, model lists, MCP, and Fish Audio all go straight from the app.
+The desktop app wraps the same SvelteKit build with Tauri v2. It uses the static build, so there are no server routes: chat, model lists, MCP, Fish Audio and Lokutor all go straight from the app.
 
 ### Platform Layer
 
