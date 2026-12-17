@@ -6,7 +6,8 @@
 	// host routing and then hands off to this one.
 	"main": ".svelte-kit/cloudflare/_worker.js",
 	"compatibility_date": "2026-09-26",
-	"compatibility_flags": ["nodejs_compat"],
+	// Lokutor and OpenAI Realtime use redirect: "error" to keep keys on the original host.
+	"compatibility_flags": ["nodejs_compat", "fetch_redirect_error"],
 	"assets": {
 		"binding": "ASSETS",
 		"directory": ".svelte-kit/cloudflare",
