@@ -1,6 +1,6 @@
 import localforage from 'localforage';
 import Dexie from 'dexie';
-import { legacyCharacter, legacyPersonas, owner, type LegacyPersona } from './legacy';
+import { legacyCharacter, legacyIndex, legacyOwner, type LegacyPersona } from './legacy';
 import { blobKey, lookFiles, previewKey, wardrobeKey } from '$lib/services/storage/looks';
 import type { UtsuwaDatabase } from '$lib/db';
 import { CONVERTED_DB, listProfileTargets, storageFor, type Inventory } from '$lib/db/storage-inventory';
@@ -21,6 +21,7 @@ export interface Snapshot {
 	version: 1;
 	legacy?: true;
 	personas?: LegacyPersona[];
+	sessionOwners?: [number, string][];
 	createdAt: number;
 	profile: Profile;
 	entries: Entry[];
@@ -56,29 +57,25 @@ async function manifest(io: BackupIO, id: string): Promise<Snapshot> {
 		(!snapshot.legacy && !snapshot.entries.some(e => e.kind === 'table' && e.table === 'characterStates'))) {
 		throw new Error('Invalid recovery copy');
 	}
-	if (snapshot.legacy && !snapshot.personas) {
-		// Early development copies contain only the raw tables and cards.
+	if (snapshot.legacy && (!snapshot.personas || !snapshot.sessionOwners)) {
+		// Older recovery files have no ownership index. Rebuild it from the
+		// authenticated records without changing the order of an existing picker.
 		const names = storageFor(snapshot.profile.id).localStorage;
-		const owners = new Map<string, string>();
+		const ownership = legacyIndex();
 		let settings = new Map<string, string>();
 		for (const entry of snapshot.entries) {
-			if (entry.kind === 'table') collectOwners(owners, entry.table, await readRange(io, id, entry.range) as Row[]);
+			if (entry.kind === 'table') ownership.collect(entry.table, await readRange(io, id, entry.range) as Row[]);
 			if (entry.kind === 'settings') settings = new Map(await readRange(io, id, entry.range) as [string, string][]);
 		}
-		snapshot.personas = legacyPersonas(owners, settings.get(names.legacyPersonaCards) ?? null,
+		const inferred = ownership.finish(settings.get(names.legacyPersonaCards) ?? null,
 			settings.get(names.legacyPersonaActiveId) ?? null);
+		snapshot.personas ??= inferred.personas;
+		snapshot.sessionOwners = inferred.sessionOwners;
 	}
 	return snapshot;
 }
 
 type Row = Record<string, unknown>;
-function collectOwners(owners: Map<string, string>, table: string, rows: Row[]) {
-	for (const row of rows) {
-		const id = owner(row);
-		if (!owners.has(id)) owners.set(id, '');
-		if (table === 'characterStates' && typeof row.name === 'string') owners.set(id, row.name);
-	}
-}
 
 export async function listBackups() {
 	const io = await backupIO();
@@ -103,7 +100,7 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 	const id = crypto.randomUUID();
 	const io = await backupIO();
 	const entries: Entry[] = [];
-	const owners = new Map<string, string>();
+	const ownership = legacy ? legacyIndex() : undefined;
 	let next = 1;
 	let total = 0;
 	async function writePart(index: number, bytes: Uint8Array) {
@@ -127,7 +124,7 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 				const page = lastId === undefined ? table.orderBy(':id') : table.where(':id').above(lastId);
 				const rows = await page.limit(256).toArray();
 				if (!rows.length) break;
-				if (legacy) collectOwners(owners, table.name, rows);
+				ownership?.collect(table.name, rows);
 				entries.push({ kind: 'table', table: table.name, range: await write(rows) });
 				lastId = rows[rows.length - 1].id;
 				if (rows.length < 256) break;
@@ -164,9 +161,10 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 			.map(key => [key, localStorage.getItem(key)]);
 		entries.push({ kind: 'settings', range: await write(settings) });
 		const snapshot: Snapshot = { id, version: 1, legacy: legacy || undefined, createdAt: Date.now(), profile, entries, bytes: total };
-		if (legacy) snapshot.personas = legacyPersonas(owners,
+		if (ownership) Object.assign(snapshot, ownership.finish(
 			localStorage.getItem(source.localStorage.legacyPersonaCards),
-			localStorage.getItem(source.localStorage.legacyPersonaActiveId));
+			localStorage.getItem(source.localStorage.legacyPersonaActiveId)
+		));
 		// A large photo library can push the manifest itself over the IPC
 		// limit. Keep the single-part format for smaller recovery copies.
 		const encoded = encodeRecord(snapshot);
@@ -223,6 +221,7 @@ async function restoreEntries(db: Dexie, io: BackupIO, snapshot: Snapshot, to: I
 	const { id } = snapshot;
 	const from = storageFor(snapshot.profile.id);
 	const persona = snapshot.personas?.[member];
+	const links = new Map(snapshot.sessionOwners);
 	if (snapshot.legacy && !persona) throw new Error('Unknown legacy persona');
 	let character: Row | undefined;
 	const counts = new Map<string, number>();
@@ -249,7 +248,7 @@ async function restoreEntries(db: Dexie, io: BackupIO, snapshot: Snapshot, to: I
 			else {
 				// Obsolete companion records remain in the old DB and encrypted copy.
 				if (entry.table === 'companion') continue;
-				const owned = rows.filter(row => owner(row) === persona.id);
+				const owned = rows.filter(row => legacyOwner(entry.table, row, links) === persona.id);
 				if (entry.table === 'characterStates') {
 					if (owned.length > 1 || (owned.length && character)) throw new Error('Duplicate legacy persona');
 					character ??= owned[0];

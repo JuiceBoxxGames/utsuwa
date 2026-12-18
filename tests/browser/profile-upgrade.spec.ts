@@ -143,6 +143,39 @@ test('pre-v2 personas open separately without editing the old database or copyin
 	expect(legacy).toEqual([10, 2, 2, 1]);
 });
 
+test('a conflict between a message and its session leaves the legacy database untouched', async ({ page }) => {
+	await seed(page, false, 1);
+	// Set the device language before the first app visit so we can compare every key.
+	await page.evaluate(() => localStorage.setItem('PARAGLIDE_LOCALE', 'en'));
+	const snapshot = (introduceConflict = false) => page.evaluate(conflict => new Promise((resolve, reject) => {
+		const request = indexedDB.open('utsuwa-db');
+		request.onerror = () => reject(request.error);
+		request.onsuccess = () => {
+			const db = request.result;
+			const tx = db.transaction([...db.objectStoreNames], conflict ? 'readwrite' : 'readonly');
+			const turns = tx.objectStore('conversationTurns');
+			const message = turns.get(22);
+			const rows: Record<string, IDBRequest> = {};
+			message.onsuccess = () => {
+				if (conflict) turns.put({ ...message.result, personaId: 'default' });
+				for (const name of db.objectStoreNames) rows[name] = tx.objectStore(name).getAll();
+			};
+			tx.oncomplete = () => {
+				db.close();
+				resolve([db.version, ...Object.values(rows).map(row => row.result), { ...localStorage }]);
+			};
+			tx.onabort = () => reject(tx.error);
+		};
+	}), introduceConflict);
+	const before = await snapshot(true);
+	await page.goto('/app/settings/persona');
+	await expect(page.getByRole('heading', { name: "Couldn't open this companion" })).toBeVisible({ timeout: 20000 });
+	await expect(page.getByLabel('Character name')).toHaveCount(0);
+	await expect(page.getByText(/one conversation lists two different companions/)).toBeVisible();
+	await expect(page.getByRole('button', { name: /^Switch to/ })).toHaveCount(0);
+	expect(await snapshot()).toEqual(before);
+});
+
 test('an interrupted pre-v2 conversion hides partial copies and retries without duplicating records', async ({ page }) => {
 	await seed(page, false, 1);
 	await page.addInitScript(() => {
@@ -182,6 +215,22 @@ test('an interrupted pre-v2 conversion hides partial copies and retries without 
 	await page.goto('/app/settings/data');
 	await page.getByLabel('Companion to restore').click();
 	await page.getByRole('option', { name: /Retained second card/ }).click();
+	// Simulate an earlier encrypted header with the same original records
+	// but no linked session index. The restore must rebuild the missing links.
+	await page.evaluate(async () => {
+		const io = '/src/lib/profiles/test-backup-io.ts';
+		const codec = '/src/lib/profiles/codec.ts';
+		const { testIO } = await import(/* @vite-ignore */ io);
+		const { decodeRecord, encodeRecord } = await import(/* @vite-ignore */ codec);
+		const read = testIO.read;
+		testIO.read = async (id: string, part: number, pending: boolean) => {
+			const bytes = await read(id, part, pending);
+			if (pending || part !== 0) return bytes;
+			const header = decodeRecord(bytes);
+			delete header.sessionOwners;
+			return encodeRecord(header);
+		};
+	});
 	await page.getByRole('button', { name: 'Restore as new companion' }).click();
 	await expect(page.getByRole('button', { name: 'Back up Retained second card copy' })).toBeVisible({ timeout: 25000 });
 	const copy = await readSave(page);

@@ -21,12 +21,13 @@ export async function init() {
 			characterStore.haltSaves();
 			throw new Error('Active companion did not load');
 		}
-	} catch {
+	} catch (error) {
 		// Parse errors can contain a fragment of the saved connection.
 		console.error('Could not open companion data');
 		const { mount } = await import('svelte');
 		const { default: Recovery } = await import('$lib/profiles/Recovery.svelte');
-		mount(Recovery, { target: document.body });
+		const { LegacySessionConflict } = await import('$lib/profiles/legacy');
+		mount(Recovery, { target: document.body, props: { sessionConflict: error instanceof LegacySessionConflict } });
 		// Recovery deliberately keeps the normal startup code from running.
 		await new Promise<never>(() => {});
 	}

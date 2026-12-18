@@ -9,6 +9,7 @@
 	import { stageProfile } from './data';
 	import { availableName, type Profile } from './catalog';
 
+	let { sessionConflict }: { sessionConflict: boolean } = $props();
 	const selections = $state<Record<string, number>>({});
 	let options = $state.raw<Awaited<ReturnType<typeof recoveryOptions>>>();
 	let backups = $state.raw<Snapshot[]>([]);
@@ -66,7 +67,11 @@
 <main class="app">
 	<section>
 		<h1>{m.app_profile_recovery()}</h1>
-		<p>{interrupted ? m.app_profile_conversion_retry() : m.app_profile_recovery_desc()}</p>
+		{#if sessionConflict}
+			<p>{m.app_profile_session_conflict()}</p>
+		{:else}
+			<p>{interrupted ? m.app_profile_conversion_retry() : m.app_profile_recovery_desc()}</p>
+		{/if}
 		{#if failed}<p role="alert">{m.app_profile_backup_damaged()}</p>{/if}
 		<button class="btn btn-primary" disabled={busy} onclick={() => location.reload()}>{m.app_profile_retry()}</button>
 		{#each options?.available ?? [] as profile}

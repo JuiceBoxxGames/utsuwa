@@ -365,11 +365,14 @@ if (window.top === window && location.protocol !== 'about:') {
 		]) {
 			const turns = await getRecords(db, 'conversationTurns');
 			if (JSON.stringify(turns.map(t => t.content)) !== JSON.stringify(expected)) throw new Error('Mixed legacy chats');
+			if (db === 'utsuwa-db' && (turns[1].sessionId !== 72 || 'personaId' in turns[1])) {
+				throw new Error('Rewrote the original session-linked message');
+			}
 		}
 		if ((await getRecords('utsuwa-db', 'characterStates')).length !== 2 ||
 			(await getRecords('utsuwa-db', 'companion')).length !== 1) throw new Error('Modified legacy data');
 		if (!changed) {
-			await log('verified active legacy persona and original rows');
+			await log('verified active legacy persona and original rows, including session-linked messages');
 			localStorage.setItem('probe-switched', 'yes');
 			(await button('Switch to Tsuki')).click();
 			return;

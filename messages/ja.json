@@ -1246,6 +1246,7 @@
 	"app_set_anim_unavailable": "「{names}」を開けませんでした。設定は保存されています。アプリを再起動してください。",
 	"app_set_anim_remove_failed": "アニメーションを削除できませんでした。もう一度お試しください。",
 	"app_profile_old_persona": "復元するコンパニオン",
+	"app_profile_session_conflict": "1つの会話に異なるコンパニオンが指定されているため、データの移行を停止しました。元のデータは変更されていません。",
 	"app_profile_conversion_retry": "以前のデータを分けられませんでした。元のデータは変更されていません。空き容量を確認し、もう一度お試しください。",
 	"app_profile_incomplete_copy": "未完了のコピー"
 }

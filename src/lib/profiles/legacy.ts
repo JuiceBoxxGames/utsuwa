@@ -3,16 +3,74 @@ import { createDefaultCharacterState } from '../engine/character-defaults.ts';
 type Row = Record<string, unknown>;
 export type LegacyPersona = { id: string; name: string; card?: Row };
 
-// Only old version 1 stores had persona IDs. Keep records with no owner
-// together in the old default persona. Never use names as storage keys.
-export function owner(row: Row) {
+export class LegacySessionConflict extends Error {}
+
+// A session and its turns can arrive on different pages, in either order.
+// Keep the original records intact and index only the links needed to resolve
+// missing IDs. A conflicting link must never move a message to another companion.
+function declaredOwner(row: Row) {
 	const id = row.personaId;
-	if (id == null || id === '') return 'default';
+	if (id == null || id === '') return undefined;
 	if (typeof id !== 'string') throw new Error('Invalid legacy persona');
 	return id;
 }
 
-export function legacyPersonas(owners: Map<string, string>, raw: string | null, active: string | null) {
+function sessionKey(table: string, row: Row) {
+	const id = table === 'sessions' ? row.id : table === 'conversationTurns' ? row.sessionId : undefined;
+	if (id == null) return undefined;
+	if (typeof id !== 'number' || !Number.isSafeInteger(id)) throw new Error('Invalid legacy session');
+	return id;
+}
+
+export function legacyOwner(table: string, row: Row, links: ReadonlyMap<number, string>) {
+	const owner = declaredOwner(row);
+	const key = sessionKey(table, row);
+	if (key === undefined) return owner ?? 'default';
+	const linked = links.get(key);
+	if (owner && linked && owner !== linked) throw new LegacySessionConflict('Conflicting legacy session owners');
+	const id = owner ?? linked;
+	if (!id) throw new Error('Missing legacy session owner');
+	return id;
+}
+
+export function legacyIndex() {
+	const names = new Map<string, string>();
+	const sessions = new Map<number, string>();
+	const missing = new Set<number>();
+
+	function collect(table: string, rows: Row[]) {
+		for (const row of rows) {
+			const owner = declaredOwner(row);
+			const key = sessionKey(table, row);
+			if (key !== undefined) {
+				if (!owner) {
+					missing.add(key);
+					continue;
+				}
+				const known = sessions.get(key);
+				if (known && known !== owner) throw new LegacySessionConflict('Conflicting legacy session owners');
+				sessions.set(key, owner);
+			}
+			const id = owner ?? 'default';
+			if (!names.has(id)) names.set(id, '');
+			if (table === 'characterStates' && typeof row.name === 'string') names.set(id, row.name);
+		}
+	}
+
+	function finish(raw: string | null, active: string | null) {
+		const sessionOwners: [number, string][] = [];
+		for (const key of missing) {
+			const id = sessions.get(key) ?? 'default';
+			if (!names.has(id)) names.set(id, '');
+			sessionOwners.push([key, id]);
+		}
+		return { personas: legacyPersonas(names, raw, active), sessionOwners };
+	}
+
+	return { collect, finish };
+}
+
+function legacyPersonas(owners: Map<string, string>, raw: string | null, active: string | null) {
 	const cards: Record<string, Row> = raw ? JSON.parse(raw) : {};
 	if (!cards || typeof cards !== 'object' || Array.isArray(cards)) throw new Error('Invalid persona cards');
 	const ids = new Set([...owners.keys(), ...Object.keys(cards)]);

@@ -36,7 +36,11 @@ async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki', schema = 6
 						systemPrompt: 'Other private prompt', totalInteractions: 47, completedEvents: ['other-moment'] });
 					if (name === 'facts') store.add({ ...extra, id: 12, content: 'Other private fact' });
 					if (name === 'sessions') store.add({ ...extra, id: 72, keyTopics: ['other'] });
-					if (name === 'conversationTurns') store.add({ ...extra, id: 22, sessionId: 72, content: 'Other private message' });
+					if (name === 'conversationTurns') {
+						// The session is the only record naming this message's owner.
+						const { personaId: _owner, ...linked } = extra;
+						store.add({ ...linked, id: 22, sessionId: 72, content: 'Other private message' });
+					}
 					if (name === 'completedEvents') store.add({ ...extra, id: 92, eventId: 'other-moment' });
 				}
 				for (const field of fields) store.createIndex(field, field === '[executed+triggerAt]' ? ['executed', 'triggerAt'] : field);
