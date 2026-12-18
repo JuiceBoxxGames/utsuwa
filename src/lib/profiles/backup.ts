@@ -1,6 +1,7 @@
 import localforage from 'localforage';
 import Dexie from 'dexie';
 import { legacyCharacter, legacyIndex, legacyOwner, type LegacyPersona } from './legacy';
+import { readWardrobe } from '$lib/stores/wardrobe-data';
 import { blobKey, lookFiles, previewKey, wardrobeKey } from '$lib/services/storage/looks';
 import type { UtsuwaDatabase } from '$lib/db';
 import { CONVERTED_DB, listProfileTargets, storageFor, type Inventory } from '$lib/db/storage-inventory';
@@ -34,15 +35,20 @@ function verify(expected: Uint8Array, actual: Uint8Array) {
 	}
 }
 
+async function readPart(io: BackupIO, id: string, range: Range, index: number) {
+	const bytes = await io.read(id, range.first + index, false);
+	if (bytes.byteLength !== Math.min(PART_SIZE, range.size - index * PART_SIZE)) {
+		throw new Error('Incomplete recovery copy');
+	}
+	return bytes;
+}
+
 async function readRange(io: BackupIO, id: string, range: Range, mime?: string) {
 	if (!Number.isSafeInteger(range.first) || range.first < 1 || !Number.isSafeInteger(range.size) ||
 		range.size < 0 || range.count !== Math.ceil(range.size / PART_SIZE)) throw new Error('Invalid part range');
 	const parts: ArrayBuffer[] = [];
 	for (let i = 0; i < range.count; i++) {
-		const bytes = await io.read(id, range.first + i, false);
-		if (bytes.byteLength !== Math.min(PART_SIZE, range.size - i * PART_SIZE)) {
-			throw new Error('Incomplete recovery copy');
-		}
+		const bytes = await readPart(io, id, range, i);
 		parts.push(bytes.slice().buffer);
 	}
 	const result = new Blob(parts, { type: mime });
@@ -90,7 +96,7 @@ export async function removeBackup(id: string) {
 
 // Call only after both windows have flushed and paused. Photos and VRMs are
 // transferred one chunk at a time. The manifest is the last part published.
-export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot> {
+export async function makeBackup(db: Dexie, profile: Profile, beforeOverwrite = false): Promise<Snapshot> {
 	const source = storageFor(profile.id, '', db.name === CONVERTED_DB);
 	await db.open();
 	const legacy = db.verno === 1;
@@ -103,6 +109,7 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 	const ownership = legacy ? legacyIndex() : undefined;
 	let next = 1;
 	let total = 0;
+	let published = false;
 	async function writePart(index: number, bytes: Uint8Array) {
 		await io.write(id, index, bytes);
 		verify(bytes, await io.read(id, index, true));
@@ -119,19 +126,27 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 	}
 	try {
 		for (const table of db.tables) {
+			const expected = await table.count();
+			let copied = 0;
 			let lastId: number | undefined;
 			for (;;) {
 				const page = lastId === undefined ? table.orderBy(':id') : table.where(':id').above(lastId);
 				const rows = await page.limit(256).toArray();
 				if (!rows.length) break;
+				copied += rows.length;
+				if (copied > expected) throw new Error('Unexpected rows during backup');
 				ownership?.collect(table.name, rows);
 				entries.push({ kind: 'table', table: table.name, range: await write(rows) });
 				lastId = rows[rows.length - 1].id;
 				if (rows.length < 256) break;
 			}
+			// Verifying each chunk proves its contents, but cannot detect a
+			// missing page. Compare against the source before publishing.
+			if (copied !== expected || copied !== await table.count()) throw new Error('Incomplete table backup');
 		}
 		const files = lookFiles(source);
-		const wardrobe = await files.metadata();
+		const rawWardrobe = await files.assets.getItem(wardrobeKey);
+		const wardrobe = readWardrobe(rawWardrobe);
 		const removed = new Set(wardrobe.looks.filter(look => look.deleting)
 			.flatMap(look => [blobKey(look.id), previewKey(look.id)]));
 		// Recovery always restores the model into IndexedDB. Never recreate a
@@ -139,13 +154,19 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 		wardrobe.looks = wardrobe.looks.filter(look => !look.deleting).map(look => ({ ...look, opfs: false }));
 		for (const store of Object.keys(source.localforage) as AssetStore[]) {
 			const assets = localforage.createInstance(source.localforage[store]);
-			for (const key of await assets.keys()) {
+			const keys = await assets.keys();
+			if (keys.length !== await assets.length() || new Set(keys).size !== keys.length) throw new Error('Incomplete file list');
+			if (store === 'vrm' && keys.includes(wardrobeKey) !== (rawWardrobe !== null)) {
+				throw new Error('Missing wardrobe index');
+			}
+			for (const key of keys) {
 				if (store === 'vrm' && removed.has(key)) continue;
 				const value = store === 'vrm' && key === wardrobeKey ? wardrobe : await assets.getItem(key);
 				if (value === null) throw new Error('Asset disappeared during backup');
 				const mime = value instanceof Blob ? value.type : undefined;
 				entries.push({ kind: 'asset', store, key, mime, range: await write(value) });
 			}
+			if (keys.length !== await assets.length()) throw new Error('Files changed during backup');
 		}
 		// File-system looks restore to the same fallback the app uses on
 		// devices without writable OPFS handles.
@@ -157,23 +178,38 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 			if (!file) throw new Error('Missing wardrobe file');
 			entries.push({ kind: 'asset', store: 'vrm', key, mime: file.type, range: await write(file) });
 		}
-		const settings = listProfileTargets(source, Object.keys(localStorage)).localStorage
-			.map(key => [key, localStorage.getItem(key)]);
+		const settings = listProfileTargets(source, Object.keys(localStorage)).localStorage.map(key => {
+			const value = localStorage.getItem(key);
+			if (value === null) throw new Error('Missing setting during backup');
+			return [key, value] as const;
+		});
 		entries.push({ kind: 'settings', range: await write(settings) });
 		const snapshot: Snapshot = { id, version: 1, legacy: legacy || undefined, createdAt: Date.now(), profile, entries, bytes: total };
-		if (ownership) Object.assign(snapshot, ownership.finish(
-			localStorage.getItem(source.localStorage.legacyPersonaCards),
-			localStorage.getItem(source.localStorage.legacyPersonaActiveId)
-		));
+		if (ownership) {
+			const saved = new Map(settings);
+			Object.assign(snapshot, ownership.finish(
+				saved.get(source.localStorage.legacyPersonaCards) ?? null,
+				saved.get(source.localStorage.legacyPersonaActiveId) ?? null
+			));
+		}
 		// A large photo library can push the manifest itself over the IPC
 		// limit. Keep the single-part format for smaller recovery copies.
 		const encoded = encodeRecord(snapshot);
 		await writePart(0, encoded.length <= PART_SIZE ? encoded :
 			encodeRecord({ index: await write(new Blob([encoded])) }));
 		await io.finish(id);
-		return await manifest(io, id);
+		published = true;
+		const saved = await manifest(io, id);
+		if (beforeOverwrite) {
+			// Reopen the published copy through the same authenticated reads
+			// used for recovery before clearing anything from the source.
+			for (const { range } of saved.entries) {
+				for (let i = 0; i < range.count; i++) await readPart(io, id, range, i);
+			}
+		}
+		return saved;
 	} catch (error) {
-		await io.remove(id, true).catch(() => {});
+		await io.remove(id, !published).catch(() => {});
 		throw error;
 	}
 }

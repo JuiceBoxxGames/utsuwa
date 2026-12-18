@@ -85,8 +85,11 @@ export async function inspectProfile(id: string, initial = false, converted = fa
 			await convertOriginal(db);
 			return null;
 		}
-		const rows = await db.table('characterStates').limit(2).toArray();
-		if (!rows.length && initial) return null;
+		const characters = db.table('characterStates');
+		const rows = await characters.limit(2).toArray();
+		// A new install can have an empty store. A short read of an existing
+		// companion must never take that path, even before the first backup.
+		if (!rows.length && initial && await characters.count() === 0) return null;
 		if (rows.length !== 1) throw new Error('Missing or ambiguous companion save');
 		const [character] = rows;
 		if (!character || !Number.isSafeInteger(character.id) || typeof character.name !== 'string' || !Array.isArray(character.completedEvents) ||

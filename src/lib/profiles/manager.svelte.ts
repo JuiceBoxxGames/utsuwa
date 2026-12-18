@@ -144,10 +144,10 @@ function checkName(name: string, except?: string) {
 	}
 }
 
-async function backup() {
+async function backup(beforeOverwrite = false) {
 	try {
 		const profile = current.profiles.find(p => p.id === current.active)!;
-		await makeBackup(db, { ...profile, avatar: vrmGalleryStore.activeModelId ?? undefined });
+		await makeBackup(db, { ...profile, avatar: vrmGalleryStore.activeModelId ?? undefined }, beforeOverwrite);
 	} catch { throw new SwitchFailure('backup'); }
 }
 
@@ -204,7 +204,7 @@ async function change(command: ManageProfile) {
 // recovery copy first, and force both windows to discard stale state on exit.
 async function changeData(work: () => Promise<void>, operation: 'merge' | 'replace' | 'reset') {
 	await exclusive(async verify => {
-		await backup();
+		await backup(true);
 		const base = await registerOriginal();
 		const next = updateCatalog(base, { type: 'activate', id: base.active });
 		if (operation !== 'merge') next.discardDraft = true;
@@ -237,5 +237,5 @@ export const profileManager = {
 	get original() { return current.active === ORIGINAL; },
 	get busy() { return busy; },
 	start, create, change, changeData, reset, exportCurrent,
-	backup: () => exclusive(backup)
+	backup: () => exclusive(() => backup())
 };
