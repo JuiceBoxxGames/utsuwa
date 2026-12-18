@@ -189,6 +189,21 @@ if (window.top === window && location.protocol !== 'about:') {
 		await log('requested create');
 	}
 
+	async function switchLanguage(locale) {
+		const picker = await button(locale === 'ja' ? 'Language' : '言語');
+		const pointer = (node, type) => node.dispatchEvent(new PointerEvent(type, {
+			pointerType: 'mouse', button: 0, bubbles: true, cancelable: true
+		}));
+		picker.focus();
+		pointer(picker, 'pointerdown');
+		pointer(picker, 'pointerup');
+		const item = await until(() => document.querySelector('[role="option"][data-value="' + locale + '"]'), locale);
+		localStorage.setItem('probe-language', locale);
+		pointer(item, 'pointerdown');
+		pointer(item, 'pointerup');
+		await until(() => false, 'language reload ' + locale);
+	}
+
 	// This scenario starts from the released UI with no fixture, precreated
 	// schema or saved character. Compare its own complete row across the upgrade.
 	async function firstSave() {
@@ -235,11 +250,18 @@ if (window.top === window && location.protocol !== 'about:') {
 				throw new Error('The upgrade lost the selected language or character');
 			}
 			await compare();
-			localStorage.setItem('PARAGLIDE_LOCALE', 'ru');
-			open('backup', '/app/settings/data');
+			open('language', '/app/settings/data');
+			return;
+		}
+		if (phase === 'language') {
+			await button(name + 'をバックアップ');
+			await compare();
+			localStorage.setItem('probe-stage', 'backup');
+			await switchLanguage('ru');
 			return;
 		}
 		if (phase === 'backup') {
+			if (location.pathname !== '/app/settings/data') throw new Error('Language change left the Data page');
 			(await button('Создать копию ' + name)).click();
 			await button('Восстановить как нового компаньона');
 			await compare();
@@ -445,20 +467,6 @@ if (window.top === window && location.protocol !== 'about:') {
 				throw new Error('Language change lost the active companion');
 			}
 			await log('verified ' + locale + ' profile controls in both windows');
-		};
-		const switchLanguage = async locale => {
-			const picker = await button(locale === 'ja' ? 'Language' : '言語');
-			const pointer = (node, type) => node.dispatchEvent(new PointerEvent(type, {
-				pointerType: 'mouse', button: 0, bubbles: true, cancelable: true
-			}));
-			picker.focus();
-			pointer(picker, 'pointerdown');
-			pointer(picker, 'pointerup');
-			const item = await until(() => document.querySelector('[role="option"][data-value="' + locale + '"]'), locale);
-			localStorage.setItem('probe-language', locale);
-			pointer(item, 'pointerdown');
-			pointer(item, 'pointerup');
-			await until(() => false, 'language reload ' + locale);
 		};
 		if (language === 'ja') {
 			await checkLocale('ja', 'コンパニオンを切り替える、現在はTsuki', 'コンパニオンを追加');
