@@ -172,15 +172,11 @@ async function create(draft: NewProfile) {
 	await exclusive(async verify => {
 		if (current.profiles.length === 1) await backup();
 		const base = await registerOriginal();
-		const profile = await stageProfile(draft);
-		try {
+		await stageProfile(draft, async profile => {
 			const next = updateCatalog(base, { type: 'add', profile });
 			await verify(next);
 			await commitDirectory(base.revision, next);
-		} catch (e) {
-			await discardProfile(profile.id).catch(() => {});
-			throw e;
-		}
+		});
 	});
 }
 

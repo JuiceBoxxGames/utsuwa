@@ -1,7 +1,9 @@
 import Dexie from 'dexie';
+import { m } from '$lib/paraglide/messages';
+import { profileState, recordedIds, setProfileState, stagedIds, withCreationLock } from './profile-state';
 import { makeBackup, convertLegacy } from './backup';
 import { CURRENT_SCHEMA } from '../db/schema';
-import { CONVERTED_DB, DIRECTORY_DB, DIRECTORY_SIGNAL, PROFILE_PREFIX, storageFor } from '../db/storage-inventory';
+import { CONVERTED_DB, DIRECTORY_DB, DIRECTORY_SIGNAL, PROFILE_PREFIX, PROFILE_STATE_PREFIX, storageFor } from '../db/storage-inventory';
 import { availableName, confirmedCatalog, isProfileId, ORIGINAL, parseCatalog, type Catalog, type Profile } from './catalog';
 
 const directory = new Dexie(DIRECTORY_DB);
@@ -20,13 +22,16 @@ export async function readDirectory(): Promise<Catalog | null> {
 	if (current === undefined && mirror === undefined) {
 		if (await conversions.get('converting')) return null;
 		if (localStorage.getItem(DIRECTORY_SIGNAL) !== null ||
-			Object.keys(localStorage).some(key => key.startsWith(PROFILE_PREFIX)) ||
+			Object.keys(localStorage).some(key => key.startsWith(PROFILE_PREFIX) || key.startsWith(PROFILE_STATE_PREFIX)) ||
 			(indexedDB.databases && (await indexedDB.databases()).some(d => d.name === CONVERTED_DB || d.name?.startsWith(PROFILE_PREFIX)))) {
 			throw new Error('Missing companion directory');
 		}
 		return null;
 	}
-	return confirmedCatalog(current, mirror);
+	const catalog = confirmedCatalog(current, mirror);
+	const state = profileState(catalog.active);
+	if (state !== null && state !== 'ready') throw new Error('Incomplete companion');
+	return catalog;
 }
 
 async function assertCurrent(expectedRevision: number, next: Catalog, finishing = false) {
@@ -48,6 +53,7 @@ export async function beginDataChange(expectedRevision: number, next: Catalog) {
 	await directory.transaction('rw', records, async () => {
 		await assertCurrent(expectedRevision, next);
 		await records.put(next, 'changing');
+		setProfileState(next.active, 'write');
 	});
 }
 
@@ -56,6 +62,7 @@ export async function commitDirectory(expectedRevision: number, next: Catalog, f
 		await assertCurrent(expectedRevision, next, finishing);
 		await records.bulkPut([next, next], ['active', 'mirror']);
 		if (finishing) await records.delete('changing');
+		setProfileState(next.active, 'ready');
 	});
 	// An out-of-space signal cannot roll back an already committed switch.
 	try { localStorage.setItem(DIRECTORY_SIGNAL, String(next.revision)); } catch { /* also broadcast by the coordinator */ }
@@ -121,7 +128,6 @@ async function convertOriginal(source: Dexie) {
 	let plan = await conversions.get('converting');
 	if (!plan) {
 		if (await Dexie.exists(CONVERTED_DB)) throw new Error('Existing conversion without a directory');
-		const { m } = await import('$lib/paraglide/messages');
 		const snapshot = await makeBackup(source, { id: ORIGINAL, name: m.app_profile_original() });
 		const profiles: Profile[] = [];
 		for (const member of snapshot.personas ?? []) {
@@ -152,11 +158,41 @@ async function convertOriginal(source: Dexie) {
 		await assertCurrent(0, next);
 		await records.bulkPut([next, next], ['active', 'mirror']);
 		await conversions.delete('converting');
+		for (const profile of next.profiles) setProfileState(profile.id, 'ready');
 	});
 	try { localStorage.setItem(DIRECTORY_SIGNAL, '1'); } catch { /* directory already committed */ }
 }
 
-export async function inspectOriginal(): Promise<Catalog | null> {
+// Preserve unfinished copies for explicit removal. Only the creator holds this
+// lock while preparing a new profile. A killed window releases it automatically.
+export async function startupDirectory() {
+	const selected = await readDirectory() ?? await inspectOriginal();
+	if (!selected || !navigator.locks || !stagedIds().some(id => !selected.profiles.some(p => p.id === id))) {
+		return selected;
+	}
+	return withCreationLock(async () => {
+		const current = await readDirectory();
+		if (!current) throw new Error('Lost companion directory');
+		const profiles = [...current.profiles];
+		for (const id of stagedIds()) {
+			if (!profiles.some(p => p.id === id)) profiles.push(unfinished(id, profiles));
+		}
+		if (profiles.length === current.profiles.length) return current;
+		await validateDestination(current);
+		const next = {
+			...current, profiles, revision: current.revision + 1,
+			activation: current.activation || crypto.randomUUID()
+		};
+		await commitDirectory(current.revision, next);
+		return next;
+	});
+}
+
+function unfinished(id: string, profiles: Profile[]): Profile {
+	return { id, name: availableName(m.app_profile_incomplete_copy(), profiles), archived: true, blocked: 'interrupted' };
+}
+
+async function inspectOriginal(): Promise<Catalog | null> {
 	const inspect = async () => {
 		const catalog = await readDirectory();
 		if (catalog) return catalog;
@@ -176,12 +212,12 @@ export async function validateDestination(catalog: Catalog) {
 	validateSettings(profile.id);
 }
 
-// Keep unreadable stores discoverable. When the two valid copies disagree,
-// preserve both lists and ask which healthy save to open.
 export async function conversionPending() {
 	return !!await conversions.get('converting');
 }
 
+// Keep unreadable stores discoverable. When the two valid copies disagree,
+// preserve both lists and ask which healthy save to open.
 export async function recoveryOptions(originalName: string) {
 	// A retry must finish the same conversion. A partial copy cannot become
 	// active through the recovery picker.
@@ -201,13 +237,17 @@ export async function recoveryOptions(originalName: string) {
 	}
 	if (!copies.length) {
 		profiles.push({ id: ORIGINAL, name: originalName });
-		if (!indexedDB.databases) throw new Error('Cannot safely enumerate the existing profiles');
-		for (const database of await indexedDB.databases()) {
-			const name = database.name;
+		// Some desktop WebViews cannot enumerate databases. These IDs also
+		// locate known companions there. Each candidate still has to open.
+		const ids = new Set(recordedIds());
+		const databases = await indexedDB.databases?.().catch(() => undefined);
+		if (!databases && !ids.size) throw new Error('Cannot safely enumerate the existing profiles');
+		for (const { name } of databases ?? []) {
 			if (!name?.startsWith(PROFILE_PREFIX) || !name.endsWith('.utsuwa-db')) continue;
 			const id = name.slice(PROFILE_PREFIX.length, -'.utsuwa-db'.length);
-			if (id !== ORIGINAL && isProfileId(id)) profiles.push({ id, name: id });
+			if (isProfileId(id)) ids.add(id);
 		}
+		for (const id of ids) if (id !== ORIGINAL) profiles.push({ id, name: id });
 	}
 	if (raw[2] !== undefined) {
 		const affected = new Set([...copies.map(copy => copy.active), raw[2]?.active]);
@@ -219,8 +259,21 @@ export async function recoveryOptions(originalName: string) {
 		}
 	}
 	const converted = copies.some(copy => copy.converted) || (!copies.length && await Dexie.exists(CONVERTED_DB));
+	for (const id of stagedIds()) {
+		if (!profiles.some(p => p.id === id)) profiles.push(unfinished(id, profiles));
+	}
 	const available: Profile[] = [];
 	for (const profile of profiles) {
+		const state = profileState(profile.id);
+		// Without either directory record, a complete-looking database could
+		// still be midway through a restore. The released original predates
+		// these receipts and opens in place.
+		const needsReceipt = !copies.length && (profile.id !== ORIGINAL || converted);
+		if (state !== 'ready' && (needsReceipt || state !== null)) {
+			profile.archived = true;
+			profile.blocked ??= state === 'erase' ? 'deleting' : 'interrupted';
+			if (profile.name === profile.id) profile.name = availableName(m.app_profile_incomplete_copy(), profiles);
+		}
 		if (profile.archived) continue;
 		try {
 			const name = await inspectProfile(profile.id, false, converted);
@@ -252,6 +305,7 @@ export async function confirmRecovery(
 		}
 		await records.delete('changing');
 		await records.bulkPut([next, next], ['active', 'mirror']);
+		setProfileState(next.active, 'ready');
 	});
 	try { localStorage.setItem(DIRECTORY_SIGNAL, String(next.revision)); } catch { /* safe to reload */ }
 }

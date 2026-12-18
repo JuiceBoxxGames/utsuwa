@@ -7,8 +7,8 @@ import { bindStorage } from '$lib/db/storage-inventory';
 export async function init() {
 	if (!profilesEnabled) return;
 	try {
-		const { readDirectory, validateDestination, inspectOriginal } = await import('$lib/profiles/directory');
-		const catalog = await readDirectory() ?? await inspectOriginal();
+		const { startupDirectory, validateDestination } = await import('$lib/profiles/directory');
+		const catalog = await startupDirectory();
 		if (catalog) await validateDestination(catalog);
 		profileSession.catalog = catalog;
 		bindStorage(catalog?.active ?? ORIGINAL, catalog?.activation ?? '', catalog?.converted);

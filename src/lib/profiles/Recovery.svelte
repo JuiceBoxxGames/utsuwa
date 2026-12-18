@@ -6,7 +6,7 @@
 	import { DIRECTORY_SIGNAL } from '$lib/db/storage-inventory';
 	import { listBackups, type Snapshot } from './backup';
 	import { confirmRecovery, conversionPending, recoveryOptions } from './directory';
-	import { discardProfile, stageProfile } from './data';
+	import { stageProfile } from './data';
 	import { availableName, type Profile } from './catalog';
 
 	const selections = $state<Record<string, number>>({});
@@ -37,26 +37,24 @@
 	async function recover(item: Profile | Snapshot | 'fresh') {
 		if (busy || !options) return;
 		busy = true;
-		let staged: Profile | undefined;
+		const recovery = options;
+		const publish = (profile: Profile) => confirmRecovery(recovery, profile);
 		try {
 			if (item === 'fresh') {
-				staged = await stageProfile({
+				await stageProfile({
 					name: availableName('Utsuwa', options.profiles),
 					mode: 'companion', avatar: 'default-sample-b'
-				});
-				await confirmRecovery(options, staged);
+				}, publish);
 			} else if ('entries' in item) {
 				const member = selections[item.id] ?? 0;
-				staged = await stageProfile({
+				await stageProfile({
 					name: availableName(m.app_profile_copy({ name: item.personas?.[member]?.name ?? item.profile.name }), options.profiles),
 					backup: item.id, member
-				});
-				await confirmRecovery(options, staged);
+				}, publish);
 			} else {
 				await confirmRecovery(options, item);
 			}
 		} catch {
-			if (staged) await discardProfile(staged.id).catch(() => {});
 			failed = true;
 			busy = false;
 			return;

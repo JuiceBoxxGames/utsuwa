@@ -1253,5 +1253,6 @@
 	"app_set_anim_unavailable": "Couldn't open {names}. Their settings are still saved. Try reopening the app.",
 	"app_set_anim_remove_failed": "Couldn't delete this animation. Try again.",
 	"app_profile_old_persona": "Companion to restore",
-	"app_profile_conversion_retry": "Utsuwa couldn't finish separating an older save. The original is unchanged. Check the available space and try again."
+	"app_profile_conversion_retry": "Utsuwa couldn't finish separating an older save. The original is unchanged. Check the available space and try again.",
+	"app_profile_incomplete_copy": "Unfinished copy"
 }

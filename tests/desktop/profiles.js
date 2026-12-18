@@ -177,6 +177,22 @@ if (window.top === window && location.protocol !== 'about:') {
 			if (await rows(prefix) !== localStorage.getItem(key)) throw new Error('Unexpected record change in ' + key);
 		};
 		await log('v0.23.1 comparison ' + (phase || 'setup'));
+		if (phase === 'interrupted') {
+			if (!location.pathname.endsWith('robots.txt')) { location.replace('/robots.txt'); return; }
+			// The test webview has now left the document doing the restore.
+			const partial = localStorage.getItem('probe-partial');
+			const rows = await getRecords('utsuwa.profile.' + partial + '.utsuwa-db', 'characterStates');
+			if (rows[0]?.name !== 'Tsuki' || localStorage.getItem('utsuwa.profiles.state.' + partial) !== 'stage') {
+				throw new Error('The interruption did not stop a partially written copy');
+			}
+			await new Promise((resolve, reject) => {
+				const remove = indexedDB.deleteDatabase('utsuwa.profiles.v1');
+				remove.onsuccess = resolve;
+				remove.onerror = () => reject(remove.error);
+			});
+			advance('directory-lost', persona);
+			return;
+		}
 		if (location.pathname.endsWith('robots.txt')) {
 			const bytes = await seedReleasedSave(false, 'Before edit');
 			localStorage.setItem('probe-bytes', String(bytes));
@@ -249,6 +265,41 @@ if (window.top === window && location.protocol !== 'about:') {
 			await verify(copy);
 			await compare('probe-A', copy);
 			await compare('probe-B', localStorage.getItem('probe-prefix'));
+			localStorage.setItem('probe-copy', copy);
+
+			// Start a second restore. Leave the page as soon as its first
+			// character commits and stop the next backup part from decoding.
+			const add = IDBObjectStore.prototype.add;
+			IDBObjectStore.prototype.add = function (...args) {
+				const name = this.transaction.db.name;
+				const result = add.apply(this, args);
+				if (this.name === 'characterStates' && name.startsWith('utsuwa.profile.')) {
+					const id = name.slice('utsuwa.profile.'.length, -'.utsuwa-db'.length);
+					this.transaction.addEventListener('complete', () => {
+						if (localStorage.getItem('utsuwa.profiles.state.' + id) !== 'stage') return;
+						Blob.prototype.arrayBuffer = () => new Promise(() => {});
+						localStorage.setItem('probe-partial', id);
+						advance('interrupted', '/robots.txt');
+					}, { once: true });
+				}
+				return result;
+			};
+			(await button('Restore as new companion')).click();
+		} else if (phase === 'directory-lost') {
+			const open = await button('Open Nori');
+			if (find('Open Tsuki 2') || find('Open Unfinished copy')) throw new Error('Recovery offered an unfinished copy');
+			localStorage.setItem('probe-stage', 'confirmed');
+			open.click();
+		} else if (phase === 'confirmed') {
+			await button('Add companion');
+			const [catalog] = await getRecords('utsuwa.profiles.v1', 'records');
+			const partial = catalog.profiles.find(p => p.id === localStorage.getItem('probe-partial'));
+			if (!partial?.archived || partial.blocked !== 'interrupted') throw new Error('Unfinished copy was not isolated');
+			if ('utsuwa.profile.' + catalog.active + '.' !== localStorage.getItem('probe-prefix')) throw new Error('Unexpected active companion');
+			await compare('probe-B', localStorage.getItem('probe-prefix'));
+			await compare('probe-A', localStorage.getItem('probe-copy'));
+			await verify(localStorage.getItem('probe-copy'));
+			await log('verified recovery after interruption and directory loss');
 			await invoke('probe_done', { error: '' });
 			return;
 		} else throw new Error('Unknown rollback test stage');

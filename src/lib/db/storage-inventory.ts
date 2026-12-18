@@ -4,6 +4,7 @@ import { isProfileId, ORIGINAL } from '../profiles/catalog.ts';
 // The old desktop reset clears every localStorage key starting with "utsuwa-".
 // New profiles and the directory must also survive a downgrade to that build.
 export const DIRECTORY_DB = 'utsuwa.profiles.v1';
+export const PROFILE_STATE_PREFIX = 'utsuwa.profiles.state.';
 export const DIRECTORY_SIGNAL = 'utsuwa.profiles.revision';
 export const PROFILE_CHANNEL = 'utsuwa.profiles.switch';
 export const DEVICE_HOTKEYS = 'utsuwa.device.hotkeys';

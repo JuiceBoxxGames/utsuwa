@@ -9,6 +9,7 @@ import { pauseRestoredActions } from './restored-actions';
 import { restoreBackup } from './backup';
 import { ORIGINAL, type Profile } from './catalog';
 import { inspectProfile } from './directory';
+import { profileState, setProfileState, withCreationLock } from './profile-state';
 
 export type NewProfile = {
 	name: string;
@@ -24,6 +25,7 @@ export type NewProfile = {
 
 export async function discardProfile(id: string) {
 	if (id === ORIGINAL) throw new Error('Protected original save');
+	if (profileState(id) !== 'stage') setProfileState(id, 'erase');
 	const storage = storageFor(id);
 	const targets = listProfileTargets(storage, Object.keys(localStorage));
 	for (const key of targets.localStorage) localStorage.removeItem(key);
@@ -34,14 +36,21 @@ export async function discardProfile(id: string) {
 	for (const asset of targets.localforage) {
 		await localforage.dropInstance({ name: asset.name });
 	}
+	setProfileState(id, null);
 }
 
 // No changes to the live directory until the new stores can be read back.
-export async function stageProfile(draft: NewProfile): Promise<Profile> {
+type Publish = (profile: Profile) => Promise<void>;
+export function stageProfile(draft: NewProfile, publish: Publish) {
+	return withCreationLock(() => prepareProfile(draft, publish));
+}
+
+async function prepareProfile(draft: NewProfile, publish: Publish) {
 	const id = crypto.randomUUID();
 	const names = storageFor(id);
 	const profile: Profile = { id, name: draft.name.trim() };
-	if (await Dexie.exists(names.indexedDb)) throw new Error('Profile already exists');
+	if (profileState(id) !== null || await Dexie.exists(names.indexedDb)) throw new Error('Profile already exists');
+	setProfileState(id, 'stage');
 	const destination = new UtsuwaDatabase(names);
 	try {
 		if ('backup' in draft) {
@@ -76,12 +85,11 @@ export async function stageProfile(draft: NewProfile): Promise<Profile> {
 			}
 		}
 		await inspectProfile(id);
-		return profile;
+		destination.close();
+		await publish(profile);
 	} catch (error) {
 		destination.close();
 		await discardProfile(id).catch(() => {});
 		throw error;
-	} finally {
-		destination.close();
 	}
 }

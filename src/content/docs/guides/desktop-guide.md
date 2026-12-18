@@ -77,7 +77,7 @@ Use the pencil to rename a profile in the switcher. To change what the companion
 
 If you still have a very old save with multiple personas, Utsuwa keeps the old database and makes a separate copy for each persona. The active persona keeps your shared files and connections. The others start without those files or connections. If the conversion runs out of space, free up disk space and choose **Try again**.
 
-If Utsuwa cannot open a save, it pauses saving and offers recovery options. Try opening it again, open a healthy companion, or restore a backup as a separate copy. Keep the original files while you check the copy. Older desktop versions only know about the original companion. Avoid resetting it in an older version.
+If Utsuwa cannot open a save, it pauses saving and offers recovery options. Try opening it again, open a healthy companion, or restore a backup as a separate copy. Keep the original files while you check the copy. If a restore stops midway, look for **Unfinished copy** in **Archived companions**. You can delete that partial copy and restore again from the backup. Older desktop versions only know about the original companion. Avoid resetting it in an older version.
 
 ## Overlay controls
 
