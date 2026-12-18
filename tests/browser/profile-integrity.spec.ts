@@ -82,3 +82,32 @@ for (const missing of ['chats', 'photos', 'settings', 'a published part'] as con
 		expect(await readSave(page)).toEqual(original);
 	});
 }
+
+test('a later empty read or changed row ID cannot replace the companion verified at startup', async ({ page }) => {
+	await install(page);
+	const before = await readSave(page);
+	const result = await page.evaluate(async () => {
+		const path = '/src/lib/services/storage/character.ts';
+		const { getCharacterState, saveCharacterState } = await import(/* @vite-ignore */ path);
+		const character = await getCharacterState();
+		const read = IDBObjectStore.prototype.getAll;
+		let missing = true;
+		IDBObjectStore.prototype.getAll = function (...args) {
+			if (this.transaction.db.name !== 'utsuwa-db' || this.name !== 'characterStates') {
+				return read.apply(this, args);
+			}
+			if (missing) return read.call(this, -1, 1);
+			const request = read.apply(this, args);
+			request.addEventListener('success', () => { request.result[0].id = 777; });
+			return request;
+		};
+		try {
+			const empty = await getCharacterState().then(() => 'loaded', () => 'blocked');
+			missing = false;
+			const write = await saveCharacterState({ ...character, name: 'Stale edit' }).then(() => 'saved', () => 'blocked');
+			return { empty, write };
+		} finally { IDBObjectStore.prototype.getAll = read; }
+	});
+	expect(result).toEqual({ empty: 'blocked', write: 'blocked' });
+	expect(await readSave(page)).toEqual(before);
+});

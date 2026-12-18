@@ -10,7 +10,6 @@ import {
 import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import { browser } from '$app/environment';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
-import { profileSession } from '$lib/profiles/session';
 import {
 	getCharacterState,
 	saveCharacterState,
@@ -76,13 +75,7 @@ function createCharacterStore() {
 		error = null;
 
 		try {
-			const loaded = await getCharacterState();
-			// Check the row before any reconciliation or time-based updates can write.
-			const expected = profileSession.expectedCharacterId;
-			if (!isReady && expected !== undefined && loaded.id !== expected) {
-				throw new Error('Companion changed during startup');
-			}
-			state = loaded;
+			state = await getCharacterState();
 
 			let needsSave = false;
 

@@ -2,6 +2,16 @@ import { db, type DBCharacterState } from '$lib/db';
 import type { CharacterState } from '$lib/types/character';
 import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import { mergeCharacterStates } from './character-merge';
+import { profilesEnabled, profileSession } from '$lib/profiles/runtime';
+
+// A live window stays bound to the row it opened. A legitimate replacement
+// starts a new window session after the verified backup and import finish.
+function checkCharacter(row?: DBCharacterState) {
+	const expected = profileSession.expectedCharacterId;
+	if (expected !== undefined && row?.id !== expected) {
+		throw new Error('The active companion changed in storage');
+	}
+}
 
 /**
  * Get the single character state from IndexedDB.
@@ -9,8 +19,10 @@ import { mergeCharacterStates } from './character-merge';
  */
 export async function getCharacterState(): Promise<CharacterState> {
 	const state = await db.characterStates.toCollection().first();
+	checkCharacter(state);
 
 	if (state) {
+		if (profilesEnabled) profileSession.expectedCharacterId = state.id;
 		return deserializeCharacterState(state);
 	}
 
@@ -25,8 +37,9 @@ export async function getCharacterState(): Promise<CharacterState> {
  * persisted. The rw transaction makes read-merge-write atomic across windows.
  */
 export async function saveCharacterState(state: CharacterState): Promise<number> {
-	return db.transaction('rw', db.characterStates, async () => {
+	const savedId = await db.transaction('rw', db.characterStates, async () => {
 		const existing = await db.characterStates.toCollection().first();
+		checkCharacter(existing);
 
 		if (existing && existing.id !== undefined) {
 			const merged = mergeCharacterStates(deserializeCharacterState(existing), state);
@@ -34,16 +47,20 @@ export async function saveCharacterState(state: CharacterState): Promise<number>
 			return existing.id;
 		}
 
-		// Create new record
+		// A missing read in a second window must not add a second character.
+		if (profilesEnabled && await db.characterStates.count()) throw new Error('Missing companion during save');
 		const id = await db.characterStates.add(serializeCharacterState(state));
 		return id as number;
 	});
+	if (profilesEnabled) profileSession.expectedCharacterId = savedId;
+	return savedId;
 }
 
 /**
  * Delete all character state data (used for reset).
  */
 export async function deleteCharacterState(): Promise<void> {
+	if (profilesEnabled) throw new Error('Desktop resets require a verified backup');
 	await db.characterStates.clear();
 }
 
