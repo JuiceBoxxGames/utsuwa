@@ -1249,5 +1249,7 @@
 	"app_profile_reminder_failed": "Couldn't update the restored reminders. Try again.",
 	"app_profile_past_reminder": "This reminder has already passed. Set a new one in chat.",
 	"app_profile_settings_unsaved": "Some settings haven't saved. Keep this window open and retry before switching.",
-	"app_profile_setup_chat": "Set up chat"
+	"app_profile_setup_chat": "Set up chat",
+	"app_set_anim_unavailable": "Couldn't open {names}. Their settings are still saved. Try reopening the app.",
+	"app_set_anim_remove_failed": "Couldn't delete this animation. Try again."
 }

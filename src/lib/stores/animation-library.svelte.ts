@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { saveSetting } from '$lib/profiles/pending-settings.svelte';
 import { withProfileWrite } from '$lib/profiles/session';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import localforage from 'localforage';
@@ -32,7 +33,10 @@ const blobKey = (id: string) => `anim-blob-${id}`;
 function createAnimationLibraryStore() {
 	let overrides = $state<Record<string, BuiltinOverride>>({});
 	let custom = $state<AnimationEntry[]>([]);
-	const entries = $derived([...applyBuiltinOverrides(overrides), ...custom]);
+	// Keep the metadata of unavailable clips through every save. Neither
+	// the player nor the model should receive a clip without a file.
+	const entries = $derived([...applyBuiltinOverrides(overrides), ...custom.filter(entry => entry.url)]);
+	const missing = $derived(custom.filter(entry => !entry.url).map(entry => entry.name));
 	const enabledForLlm = $derived(entries.filter((e) => e.llmEnabled && e.kind !== 'idle'));
 	const playable = $derived(entries.filter((e) => e.kind !== 'idle'));
 	const idleCandidates = $derived(entries.filter((e) => e.kind !== 'emote'));
@@ -54,17 +58,14 @@ function createAnimationLibraryStore() {
 		const next: AnimationEntry[] = [];
 		for (const meta of stored) {
 			const existing = current.get(meta.id);
-			if (existing) {
+			if (existing?.url) {
 				next.push({ ...meta, url: existing.url, kind: 'custom' });
 				current.delete(meta.id);
 				continue;
 			}
 			const blob = await blobStorage?.getItem<Blob>(blobKey(meta.id)).catch(() => null);
-			if (!blob) {
-				console.debug(`[animations] dropping ${meta.id}: its file is missing`);
-				continue;
-			}
-			next.push({ ...meta, url: URL.createObjectURL(blob), kind: 'custom' });
+			const url = blob instanceof Blob && blob.size ? URL.createObjectURL(blob) : '';
+			next.push({ ...meta, url, kind: 'custom' });
 		}
 		// Anything left was deleted elsewhere
 		for (const gone of current.values()) releaseUrl(gone.url);
@@ -81,16 +82,20 @@ function createAnimationLibraryStore() {
 		return syncChain;
 	}
 
-	function save() {
+	const removing = new Set<string>();
+	function save(strict = false) {
 		if (!browser || !restored) return;
-		const stored: StoredCustomAnimation[] = custom.map(({ url: _url, kind: _kind, ...rest }) => rest);
-		localStorage.setItem(
+		const stored: StoredCustomAnimation[] = custom.filter(entry => !removing.has(entry.id))
+			.map(({ url: _url, kind: _kind, ...rest }) => rest);
+		saveSetting(
 			STORAGE_KEY,
-			JSON.stringify({ overrides: $state.snapshot(overrides), custom: stored, base: $state.snapshot(base) })
+			JSON.stringify({ overrides: $state.snapshot(overrides), custom: stored, base: $state.snapshot(base) }),
+			strict
 		);
 	}
 
 	function releaseUrl(url: string) {
+		if (!url) return;
 		evictVrmAnimation(url);
 		URL.revokeObjectURL(url);
 	}
@@ -112,6 +117,7 @@ function createAnimationLibraryStore() {
 	}
 
 	async function addFromFile(file: File): Promise<AnimationEntry> {
+		await ready;
 		checkAnimationFile(file);
 		if (!blobStorage) throw new Error('Animations are not available here.');
 		const blob = new Blob([await file.arrayBuffer()], { type: 'application/octet-stream' });
@@ -134,7 +140,13 @@ function createAnimationLibraryStore() {
 			durationSec
 		};
 		custom = [...custom, entry];
-		save();
+		try { save(); }
+		catch (error) {
+			custom = custom.filter(item => item.id !== id);
+			releaseUrl(url);
+			await blobStorage.removeItem(blobKey(id)).catch(() => {});
+			throw error;
+		}
 		return entry;
 	}
 
@@ -162,11 +174,20 @@ function createAnimationLibraryStore() {
 
 	async function remove(id: string): Promise<void> {
 		const entry = custom.find((e) => e.id === id);
-		if (!entry) return;
-		custom = custom.filter((e) => e.id !== id);
-		save();
+		if (!entry || removing.has(id)) return;
+		removing.add(id);
+		try {
+			// Do not delete the file until its removal is recorded.
+			save(true);
+			await blobStorage?.removeItem(blobKey(id));
+		} catch (error) {
+			removing.delete(id);
+			save();
+			throw error;
+		}
+		removing.delete(id);
+		custom = custom.filter(item => item.id !== id);
 		releaseUrl(entry.url);
-		await blobStorage?.removeItem(blobKey(id));
 	}
 
 	function setIdlePool(ids: string[]) {
@@ -180,6 +201,7 @@ function createAnimationLibraryStore() {
 	}
 
 	return {
+		get missing() { return missing; },
 		get entries(): readonly AnimationEntry[] {
 			return entries;
 		},

@@ -100,3 +100,83 @@ test('a temporarily missing custom avatar leaves the model list and selection in
 	await expect(page.locator('.model-card.active')).toContainText('My own VRM');
 	expect((await readSave(page)).assets.vrm).toEqual(initial);
 });
+
+test('editing an animation keeps temporarily missing clips and retries a failed write before switching', async ({ page }) => {
+	await install(page);
+	const missing = { id: 'travel', name: 'Travel', description: 'Across the hills', llmEnabled: true };
+	const present = { id: 'fixture', name: 'At home', description: 'Home again', llmEnabled: false };
+	await page.evaluate(({ missing, present }) => {
+		localStorage.setItem('utsuwa-animations', JSON.stringify({
+			custom: [missing, present], base: { idlePool: ['travel'], thinkingId: 'fixture' }
+		}));
+	}, { missing, present });
+	await page.goto('/app/settings/animations');
+	await expect(page.getByRole('alert')).toContainText("Couldn't open Travel");
+	await expect(page.getByRole('textbox', { name: 'Animation name', exact: true })).toHaveCount(1);
+	await page.goto('/app/settings/persona');
+	await ready(page, 'Tsuki');
+	await page.evaluate(async () => {
+		const path = '/src/lib/stores/animation-library.svelte.ts';
+		const { animationLibraryStore: store } = await import(/* @vite-ignore */ path);
+		await store.ready;
+		store.update('fixture', { name: 'Dinner' });
+	});
+	const metadata = () => page.evaluate(() => JSON.parse(localStorage.getItem('utsuwa-animations')!));
+	expect((await metadata()).custom).toEqual([missing, { ...present, name: 'Dinner' }]);
+	await create(page, 'Mountain');
+	await ready(page, 'Mountain');
+	expect((await readSave(page)).assets.animations).toEqual({});
+	await page.evaluate(async () => {
+		const path = '/src/lib/stores/animation-library.svelte.ts';
+		const { animationLibraryStore: store } = await import(/* @vite-ignore */ path);
+		await store.ready;
+		const write = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key, value) {
+			if (key.endsWith('.utsuwa-animations')) throw new DOMException('No space', 'QuotaExceededError');
+			write.call(this, key, value);
+		};
+		Object.assign(window, { allowSettings: () => { Storage.prototype.setItem = write; } });
+		store.setIdlePool(['idle_3']);
+	});
+	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await expect(page.getByText(/Couldn't save your changes/)).toBeVisible();
+	await page.evaluate('window.allowSettings()');
+	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await ready(page, 'Tsuki');
+	expect((await metadata()).custom).toEqual([missing, { ...present, name: 'Dinner' }]);
+	expect((await metadata()).base).toEqual({ idlePool: ['travel'], thinkingId: 'fixture' });
+	await page.getByRole('button', { name: 'Switch to Mountain' }).click();
+	await ready(page, 'Mountain');
+	expect(await page.evaluate(async () => {
+		const path = '/src/lib/stores/animation-library.svelte.ts';
+		const { animationLibraryStore: store } = await import(/* @vite-ignore */ path);
+		await store.ready;
+		return store.base.idlePool;
+	})).toEqual(['idle_3']);
+});
+
+test('an interrupted animation deletion keeps the original file and listing', async ({ page }) => {
+	await install(page);
+	const before = (await readSave(page)).assets.animations;
+	await page.evaluate(() => {
+		localStorage.setItem('utsuwa-animations', JSON.stringify({
+			custom: [{ id: 'fixture', name: 'Morning', description: '', llmEnabled: false }]
+		}));
+	});
+	await page.goto('/app/settings/animations');
+	const name = page.getByRole('textbox', { name: 'Animation name', exact: true });
+	await expect(name).toHaveValue('Morning');
+	await page.evaluate(() => {
+		const remove = IDBObjectStore.prototype.delete;
+		IDBObjectStore.prototype.delete = function (key) {
+			if (this.transaction.db.name === 'utsuwa-animations') throw new DOMException('Busy', 'AbortError');
+			return remove.call(this, key);
+		};
+	});
+	page.once('dialog', dialog => dialog.accept());
+	await page.locator('.anim-row').filter({ has: name }).getByRole('button', { name: 'Delete' }).click();
+	await expect(page.getByRole('alert')).toHaveText("Couldn't delete this animation. Try again.");
+	await page.reload();
+	await expect(name).toHaveValue('Morning');
+	expect((await readSave(page)).assets.animations).toEqual(before);
+});
