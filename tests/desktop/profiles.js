@@ -98,6 +98,52 @@ if (window.top === window && location.protocol !== 'about:') {
 			fact.content !== '椿 remembers blue seashells' || turn.sessionId !== 71 || reminder.sessionId !== 71 ||
 			!localStorage.getItem(prefix + 'utsuwa-settings')?.includes('fixture-only')) throw new Error('Recovery mismatch');
 	}
+	// Deliberately reuse A's integer IDs. A reset or lookup that assumes
+	// those IDs are global will delete or return the wrong records.
+	async function fillSecondCompanion(prefix) {
+		if (!/^utsuwa\.profile\.[a-f\d-]{36}\.$/.test(prefix)) throw new Error('Unexpected test prefix');
+		await new Promise((resolve, reject) => {
+			const open = indexedDB.open(prefix + 'utsuwa-db');
+			open.onupgradeneeded = () => open.transaction.abort();
+			open.onerror = () => reject(new Error('Missing secondary test database'));
+			open.onsuccess = () => {
+				const db = open.result;
+				const tx = db.transaction(['facts', 'conversationTurns', 'sessions', 'reminders'], 'readwrite');
+				const date = new Date('2025-01-02T00:00:00Z');
+				tx.oncomplete = () => { db.close(); resolve(); };
+				tx.onabort = () => { db.close(); reject(new Error('Could not write the second fixture')); };
+				tx.objectStore('facts').add({ id: 11, category: 'user', content: 'Lake', importance: 42, createdAt: date });
+				tx.objectStore('sessions').add({ id: 71, summary: 'Second', messageCount: 1, keyTopics: [], startedAt: date });
+				tx.objectStore('conversationTurns').add({ id: 21, sessionId: 71, role: 'user', content: 'Lake', createdAt: date });
+				tx.objectStore('reminders').add({
+					id: 31, content: 'Second timer', sessionId: 71, triggerAt: new Date('2099-05-04'), executed: 0, createdAt: date
+				});
+			};
+		});
+		localStorage.setItem(prefix + 'utsuwa-settings', JSON.stringify({
+			addedProviders: { openai: true }, providerConfigs: { openai: { apiKey: 'second-fixture-only' } }
+		}));
+		localStorage.setItem(prefix + 'utsuwa-mcp-v1', JSON.stringify([
+			{ id: 'other', name: 'Second tool', enabled: false, askBeforeRun: false, url: 'https://example.invalid/' }
+		]));
+	}
+	async function verifySecond(prefix, restored = false) {
+		const db = prefix + 'utsuwa-db';
+		const [fact] = await getRecords(db, 'facts');
+		const [turn] = await getRecords(db, 'conversationTurns');
+		const [session] = await getRecords(db, 'sessions');
+		const [reminder] = await getRecords(db, 'reminders');
+		const [tool] = JSON.parse(localStorage.getItem(prefix + 'utsuwa-mcp-v1') || '[]');
+		const held = localStorage.getItem(prefix + 'utsuwa-paused-reminders');
+		if (fact?.id !== 11 || fact.content !== 'Lake' || turn?.id !== 21 || turn.content !== 'Lake' ||
+			turn.sessionId !== session?.id || session?.id !== 71 || reminder?.id !== 31 ||
+			reminder.content !== 'Second timer' || reminder.sessionId !== session.id ||
+			tool?.id !== 'other' || tool.enabled || tool.askBeforeRun !== restored ||
+			held !== (restored ? '[31]' : null) ||
+			!localStorage.getItem(prefix + 'utsuwa-settings')?.includes('second-fixture-only')) {
+			throw new Error('The secondary fixture changed or restored with unsafe permissions');
+		}
+	}
 	async function create(reuse) {
 		(await button('Add companion')).click();
 		const field = await until(() => document.querySelector('.new-companion input.settings-field'), 'creation form');
@@ -228,9 +274,20 @@ if (window.top === window && location.protocol !== 'about:') {
 				localStorage.setItem('probe-overlay', 'original');
 				await log('overlay ready');
 			} else {
-				const name = phase === 'added' ? 'Nori' : phase === 'restored' ? 'Tsuki copy' : 'Tsuki';
-				await active(name);
+				const name = {
+					added: 'Nori', restored: 'Tsuki copy', 'overlay-switch': 'Nori',
+					'reset-second': 'Nori', 'restore-second': 'Nori copy'
+				}[phase] ?? 'Tsuki';
+				const picker = await active(name);
 				localStorage.setItem('probe-overlay', name);
+				if (phase === 'restored') {
+					await until(() => localStorage.getItem('probe-stage') === 'overlay-switch', 'overlay switch request');
+					picker.click();
+					const choice = await until(() => Array.from(document.querySelectorAll('.profile-menu .choice'))
+						.find(el => el.querySelector('bdi')?.textContent === 'Nori'), 'Nori in the overlay picker');
+					choice.click();
+					await log('requested switch from overlay');
+				}
 			}
 			return;
 		}
@@ -252,6 +309,9 @@ if (window.top === window && location.protocol !== 'about:') {
 				localStorage.getItem(prefix + 'utsuwa-settings') || localStorage.getItem(prefix + 'utsuwa-mcp-v1')) {
 				throw new Error('Private profile state crossed into a new companion');
 			}
+			localStorage.setItem('probe-second', prefix);
+			await fillSecondCompanion(prefix);
+			await verifySecond(prefix);
 			localStorage.setItem('probe-stage', 'back');
 			find('Switch to Tsuki').click();
 		} else if (phase === 'back') {
@@ -269,8 +329,57 @@ if (window.top === window && location.protocol !== 'about:') {
 			await button('Back up Tsuki copy');
 			await waitOverlay('Tsuki copy');
 			const [catalog] = await getRecords('utsuwa.profiles.v1', 'records');
-			await verify('utsuwa.profile.' + catalog.active + '.');
+			const copy = 'utsuwa.profile.' + catalog.active + '.';
+			await verify(copy);
+			if (localStorage.getItem(copy + 'utsuwa-paused-reminders') !== '[31]') throw new Error('Restored timer was live');
 			await verify('');
+			await verifySecond(localStorage.getItem('probe-second'));
+			localStorage.setItem('probe-copy', copy);
+			localStorage.setItem('probe-stage', 'overlay-switch');
+		} else if (phase === 'overlay-switch') {
+			await button('Back up Nori');
+			await waitOverlay('Nori');
+			await verifySecond(localStorage.getItem('probe-second'));
+			(await button('Reset Nori')).click();
+			const field = await until(() => document.querySelector('input[aria-label="Profile name"]'), 'reset confirmation');
+			const type = text => {
+				field.value = text;
+				field.dispatchEvent(new Event('input', { bubbles: true }));
+			};
+			type('Tsuki');
+			await until(() => find('Reset Nori')?.disabled, 'wrong reset name rejected');
+			type('Nori');
+			const confirmed = await until(() => find('Reset Nori') && !find('Reset Nori').disabled && find('Reset Nori'), 'correct name accepted');
+			localStorage.removeItem('probe-overlay');
+			localStorage.setItem('probe-stage', 'reset-second');
+			confirmed.click();
+		} else if (phase === 'reset-second') {
+			await button('Back up Nori');
+			await waitOverlay('Nori');
+			const prefix = localStorage.getItem('probe-second');
+			const [catalog] = await getRecords('utsuwa.profiles.v1', 'records');
+			if (prefix !== 'utsuwa.profile.' + catalog.active + '.' || localStorage.getItem(prefix + 'utsuwa-settings') ||
+				localStorage.getItem(prefix + 'utsuwa-mcp-v1')) throw new Error('Reset targeted a different companion');
+			for (const table of ['facts', 'sessions', 'conversationTurns', 'reminders']) {
+				if ((await getRecords(prefix + 'utsuwa-db', table)).length) throw new Error('Reset left records in ' + table);
+			}
+			await verify('');
+			await verify(localStorage.getItem('probe-copy'));
+			const restore = await until(() => Array.from(document.querySelectorAll('.setting-row'))
+				.find(row => row.querySelector('bdi')?.textContent === 'Nori')
+				?.querySelector('button.btn-secondary'), 'backup made before the second reset');
+			localStorage.setItem('probe-stage', 'restore-second');
+			restore.click();
+		} else if (phase === 'restore-second') {
+			await button('Back up Nori copy');
+			await waitOverlay('Nori copy');
+			const [catalog] = await getRecords('utsuwa.profiles.v1', 'records');
+			const copy = 'utsuwa.profile.' + catalog.active + '.';
+			if (copy === localStorage.getItem('probe-second')) throw new Error('Restore reused the existing profile');
+			await verifySecond(copy, true);
+			await verify('');
+			await verify(localStorage.getItem('probe-copy'));
+			await log('verified reset boundaries and paused restored actions');
 			await invoke('probe_done', { error: '' });
 			return;
 		}

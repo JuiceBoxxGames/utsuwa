@@ -43,6 +43,7 @@ pnpm install --frozen-lockfile
 pnpm check
 pnpm test
 pnpm test:browser
+WORKERS_CI=1 pnpm build
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
 cargo clippy --locked --manifest-path src-tauri/Cargo.toml --lib -- -D warnings
@@ -61,6 +62,6 @@ git archive d37d8928acea6252d5acae1ee1e2094a8fa694ce | tar -x -C "$previous"
 UTSUWA_TEST_RELEASE="$previous/build" cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol
 ```
 
-The first run opens two native WebViews with a synthetic populated save. It adds a wardrobe file, switches both windows, comes back and verifies recovery. The second run edits the fixture with the released v0.23.1 frontend, upgrades, creates another companion, reopens the old frontend, uses its global reset and upgrades again. It compares saved records and file hashes. Only the test executable serves the old frontend. It uses today's Tauri host and does not install or run an older OS package.
+The first run opens two native WebViews with a synthetic populated save. It adds a wardrobe file, switches both windows, starts a switch from the overlay and checks that a reset requires the correct name. It compares the original records and file hashes after resetting the second companion. It also restores each backup and checks permissions and paused reminders. The second run edits the fixture with the released v0.23.1 frontend, upgrades, creates another companion, reopens the old frontend, uses its global reset and upgrades again. It compares saved records and file hashes. Only the test executable serves the old frontend. It uses today's Tauri host and does not install or run an older OS package.
 
 An old desktop build sees the original companion. Its reset can erase that original. Before downgrading, preserve the recovery directory and export any companions you need to transfer. Test a rollback only with disposable data.

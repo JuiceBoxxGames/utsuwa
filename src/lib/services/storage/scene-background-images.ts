@@ -57,22 +57,44 @@ async function downscale(file: File): Promise<Blob> {
 	}
 }
 
-export async function saveBackgroundImage(file: File): Promise<string> {
+async function decode(id: string, blob: Blob): Promise<LoadedBackgroundImage> {
+	const bitmap = await createImageBitmap(blob);
+	return { id, url: URL.createObjectURL(blob), bitmap };
+}
+
+export async function saveBackgroundImage(file: File, select: (id: string) => void): Promise<LoadedBackgroundImage> {
 	if (!ACCEPTED_TYPES.includes(file.type)) {
 		throw new Error('Pick a JPEG, PNG, or WebP image.');
 	}
 	if (!backgroundStorage) throw new Error('Background images are not available here.');
-	const blob = await downscale(file);
-	const id = `custom-${Date.now()}`;
-	// ponytail: single slot, a new upload wipes the old one. A gallery of
-	// saved backgrounds is the upgrade path if people ask for it.
-	await backgroundStorage.clear();
+	const image = await downscale(file);
+	// WebKit's localforage fallback handles plain blobs, but not File objects.
+	const blob = image.slice(0, image.size, image.type);
+	const previous = (await backgroundStorage.keys()).filter(key => key.startsWith('bg-'));
+	const id = 'custom-' + Date.now() + '-' + crypto.randomUUID();
+	const key = 'bg-' + id;
+	let loaded: LoadedBackgroundImage | undefined;
 	try {
-		await backgroundStorage.setItem(`bg-${id}`, blob);
+		await backgroundStorage.setItem(key, blob);
+		const stored = await backgroundStorage.getItem<Blob>(key);
+		if (!stored || stored.size !== blob.size) throw new Error("That image couldn't be saved.");
+		loaded = await decode(id, stored);
+		select(id);
 	} catch (e) {
+		if (loaded) {
+			URL.revokeObjectURL(loaded.url);
+			loaded.bitmap.close();
+		}
+		await backgroundStorage.removeItem(key).catch(() => {});
 		throw isQuotaError(e) ? new Error(STORAGE_FULL_MESSAGE, { cause: e }) : e;
 	}
-	return id;
+
+	// The old image stays usable until the replacement and its selection
+	// are both durable. A missed cleanup is safe to retry on the next upload.
+	releaseCached();
+	cached = { id, entry: Promise.resolve(loaded) };
+	for (const old of previous) await backgroundStorage.removeItem(old).catch(() => {});
+	return loaded;
 }
 
 export function loadBackgroundImage(id: string): Promise<LoadedBackgroundImage | null> {
@@ -82,8 +104,7 @@ export function loadBackgroundImage(id: string): Promise<LoadedBackgroundImage |
 		try {
 			const blob = await backgroundStorage?.getItem<Blob>(`bg-${id}`);
 			if (!blob) return null;
-			const bitmap = await createImageBitmap(blob);
-			return { id, url: URL.createObjectURL(blob), bitmap };
+			return await decode(id, blob);
 		} catch (e) {
 			console.warn('Failed to load background image:', e);
 			return null;
@@ -93,9 +114,10 @@ export function loadBackgroundImage(id: string): Promise<LoadedBackgroundImage |
 	return entry;
 }
 
-export async function findStoredBackgroundImageId(): Promise<string | null> {
+export async function findStoredBackgroundImageId(preferred?: string): Promise<string | null> {
 	const keys = (await backgroundStorage?.keys()) ?? [];
-	const key = keys.find((k) => k.startsWith('bg-'));
+	if (preferred) return keys.includes('bg-' + preferred) ? preferred : null;
+	const key = keys.filter(k => k.startsWith('bg-')).sort().pop();
 	return key ? key.slice('bg-'.length) : null;
 }
 
