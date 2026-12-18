@@ -9,7 +9,10 @@ const parts = storage.table<Uint8Array, [string, number]>('parts');
 const complete = storage.table<boolean, string>('complete');
 
 export const testIO: BackupIO = {
-	async write(id, part, data) { await parts.add(data, [id, part]); },
+	async write(id, part, data) {
+		if (data.length > 1024 * 1024) throw new Error('Oversized recovery part');
+		await parts.add(data, [id, part]);
+	},
 	async read(id, part) {
 		const bytes = await parts.get([id, part]);
 		if (!bytes) throw new Error('Missing part');

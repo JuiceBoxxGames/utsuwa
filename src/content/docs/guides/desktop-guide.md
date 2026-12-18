@@ -54,11 +54,26 @@ Updates are signed, and the app verifies them before installing. In-app updates 
 
 ## Main window and overlay
 
-The **main window** is the full app, the same as the web version: chat, settings, photo mode, memory, and everything else.
+Use the **main window** for chat, settings, photo mode and memory.
 
 The filled **Launch overlay** button (monitor icon, top right) switches to the overlay. The main window hides and your companion appears in a transparent window that stays above other apps and stays out of the taskbar.
 
-Both windows share your data: memories, relationship state, reminders, settings, and animations. The chat history on screen belongs to each window.
+Both windows follow the same active companion. They share that companion's history, memories, relationship state, reminders, settings and files. Each window keeps its own text draft while you switch. The chat panel brings back up to 20 recent messages you had on screen. You can still find saved turns under **Settings > Memory**.
+
+## Companion profiles
+
+After you update, your existing companion keeps the same storage. Open **Settings > Character > Profile > Companions** and choose **Add companion**. Pick a name, avatar and mode. Utsuwa verifies a local backup before it adds your first extra companion.
+
+- **Start fresh** leaves the new companion without a provider. Set one up under **LLM Model**.
+- **Use a saved provider** copies one connection from the active companion, including its key and endpoint. Both profiles can incur charges on the same provider account. Choose a model separately. Editing the connection in one profile leaves the other unchanged.
+
+Use **Switch** in Character settings or the companion button in the main window or overlay. Both windows reload together. Finish any reply, recording or upload first, and send or remove attached photos. Only the active companion checks reminders. You may see missed reminders when you switch back.
+
+Each companion has separate chats, memories, relationship progress, prompts, providers, voice settings, files, wardrobe and MCP permissions. Language, theme, shortcuts and window placement apply to the device. Anyone with access to the same desktop account can open the other companions and local backups.
+
+Use the pencil to rename a profile in the switcher. To change what the companion calls themself, edit **Identity**. You can archive an inactive companion and restore it later. To delete an extra companion, archive it first, then type its profile name to confirm. The original companion stays protected from deletion. [Settings > Data](/docs/guides/memory#backups-export-and-import) manages resets and backups separately.
+
+If Utsuwa cannot open a save, it pauses saving and offers recovery options. Try opening it again, open a healthy companion, or restore a backup as a separate copy. Keep the original files while you check the copy. Older desktop versions only know about the original companion. Avoid resetting it in an older version.
 
 ## Overlay controls
 
@@ -69,6 +84,7 @@ Move the pointer over the overlay to show its controls. They also appear when yo
 | Drag | Anywhere on the scene | Moves the window. |
 | Resize | The corner tab, top left | Drag to resize. The bottom-right corner stays in place. Sizes range from 280 to 900 pixels wide and 380 to 1400 pixels tall. |
 | Back to app | Top right (chevron) | Shows the main window and hides the overlay. |
+| Switch companion | Top right, when several companions are available | Changes the companion in both windows. |
 | Camera | Top right (video icon) | The overlay's own camera: Zoom, Height, Horizontal pan, and Field of view, plus **Movement intensity**. |
 | Lock position | Top right (lock icon) | Pins the window so dragging does not move it. Click again to unlock. |
 | Companion stats | Bottom (her name) | Her mood and stats. **Character settings** opens Settings > Character in the main window. |

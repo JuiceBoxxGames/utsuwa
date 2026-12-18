@@ -260,7 +260,15 @@ A capture renders one supersampled frame, then composites the rest on a 2D canva
 - `src/lib/stores/reminders.svelte.ts`: polls every 10 seconds, reports missed reminders, and claims each due reminder atomically so only one window reacts
 - `src/lib/services/chat/reminder-chat.ts`: sends a fired reminder through the chat pipeline as a system event
 
-### Storage Layer
+### Desktop profiles
+
+The client hook reads the directory in `utsuwa.profiles.v1` before route imports can open a database. The original companion keeps the names below. New companions use a UUID prefix such as `utsuwa.profile.<id>.` for each store, setting and file directory. This also keeps them outside the old desktop reset's `utsuwa-` prefix. Language, theme, shortcuts and window preferences stay on the device. The web app uses the original layout.
+
+The main window and overlay pause, flush writes and validate the destination before updating the directory. A transaction checks the previous revision and writes both copies of the directory together. Both windows then reload with a new activation ID for their messaging channels. A write from the old document keeps its original database binding. A missing or conflicting directory, unreadable save or interrupted reset opens recovery before normal stores start.
+
+Local backups include settings and credentials. The desktop app writes authenticated chunks to a staging directory under `profile-recovery`, reads them back and publishes the directory by rename. A restore writes to a new UUID, checks the result, pauses pending reminders and disables MCP servers. The original companion and backup stay available.
+
+### Storage layer
 
 **Dexie** (`src/lib/db/index.ts`, database `utsuwa-db`, schema version 6):
 
@@ -277,14 +285,16 @@ A capture renders one supersampled frame, then composites the rest on a 2D canva
 
 | Store | Contents |
 |-------|----------|
-| `utsuwa-vrm` | Uploaded VRM models |
+| `utsuwa-vrm` | Uploaded VRMs, previews, wardrobe metadata and fallback look files |
 | `utsuwa-keepsakes` | Shown photos and photo mode captures, with thumbnails |
 | `utsuwa-backgrounds` | The uploaded scene background |
 | `utsuwa-animations` | Uploaded `.vrma` files |
 
 **localStorage** holds settings: `utsuwa-settings`, `utsuwa-display`, `utsuwa-animations` (metadata), `utsuwa-mcp-v1`, and one `utsuwa-module-*` key per module.
 
-The save file from `src/lib/db/export.ts` covers the Dexie character, facts, sessions, turns, and completed events. Reminders, localforage stores, and settings are not exported.
+Wardrobe files use the origin private file system where available, with IndexedDB as a fallback. Each look belongs to a base avatar. Only enabled descriptions can enter the AI prompt. The selected look lives in memory, and the other window receives its ID over a channel scoped to this activation.
+
+The JSON save from `src/lib/db/export.ts` covers the Dexie character, facts, sessions, turns and completed events. For reminders, files and settings, use a desktop local backup.
 
 ### Server Routes and Gates
 

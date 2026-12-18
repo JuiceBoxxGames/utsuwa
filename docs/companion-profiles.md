@@ -1,0 +1,66 @@
+# Companion profiles and wardrobe
+
+## What belongs to a companion
+
+The desktop client resolves the active ID in [the startup hook](../src/hooks.client.ts) before SvelteKit imports stores. [The inventory](../src/lib/db/storage-inventory.ts) owns the database names, file directories, keys and channels.
+
+| Owner | Data |
+| --- | --- |
+| Device | UI language, theme, global shortcuts, window preferences, companion directory and local recovery files |
+| Companion | Character, relationship, events, memories, turns, settings, providers, MCP configuration, voice, display, reminders, avatars, looks, animations, backgrounds and photos |
+| Window and companion | Unsent text, plus up to 20 visible turn IDs to restore the chat panel on a switch |
+| Activation | Live requests, approvals, microphone capture, audio, selected look, cooldown and window messages |
+
+The original ID points to the released databases and keys. Additional profiles use UUIDs. Names are labels. Renaming leaves the storage location and persona alone. Never derive a path from a label. Older versions clear keys starting with `utsuwa-`, so additional profiles and the directory use dot prefixes.
+
+A new companion starts without connections. Explicit provider reuse copies one provider ID, key and endpoint. The model, generation settings, voice, conversation, MCP credentials and approvals stay separate. Any user of the same desktop account can open any of these profiles.
+
+## Switching and recovery
+
+1. The coordinator pauses the main window and overlay. Busy replies, recording, pending uploads, unresolved tools and attached images block switching. Each window saves its draft and flushes pending writes.
+2. New companions and restores go to fresh stores. Both windows check the destination. The directory transaction compares the prior revision and commits the active ID and activation together. A stale writer cannot win a second time.
+3. Each window reads the committed directory and reloads when its activation changes. Callbacks retain the old storage binding. A late broadcast cannot join a later activation, even if the user switched back to the same companion.
+4. In-place imports and resets verify a backup before recording an intent in the directory. A crash leaves the affected save blocked until recovery. A partial deletion stays archived for retry. Permanent deletion requires the exact name of an archived secondary profile.
+
+The directory has two copies in a single IndexedDB database. They protect against an unreadable record. Whole-store recovery also checks the per-profile databases. If normal startup cannot identify a safe target, it stops before opening writable stores. Recovery preserves the prior directory records.
+
+### Local backups
+
+The [desktop commands](../src-tauri/src/recovery.rs) store encrypted files in `profile-recovery` under the app's local data directory. Each part uses AES-256-GCM with a fresh nonce, the backup ID and the part number. The application reads each part back before publishing the directory by rename. An incomplete staging directory ends in `.pending` and stays out of the backup list. The first switch out of the original profile, manual backup, merge, replacement and reset all use the same format. The pre-v2 database upgrade also saves the unmodified legacy data before consolidating persona records.
+
+Recovery files include credentials. Keep the whole recovery directory and its `device.key` together. The key lives under the same OS account. Someone with access to both can decrypt copies. Never commit a real save, recovery directory, key or trace from a user's app.
+
+Restoration verifies records and file contents in a new profile before changing its permissions. The copy disables MCP servers, requires approval for tools and pauses unexecuted reminders. Review restored reminders in Settings > Data. The source keeps its own settings. Deleting a companion leaves the recovery copies until the user deletes them separately.
+
+JSON exports are portable and readable. They omit credentials, settings, files and reminders. A user restoring on another device needs the original media files and fresh connections.
+
+## Running the checks
+
+Use a disposable browser context and the dedicated native example. The example builds a random app ID and separate WebView data store. It refuses to run on macOS before 14, where the test cannot request a separate WebKit profile. This requirement applies only to the test executable.
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check
+pnpm test
+pnpm test:browser
+cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
+cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --lib -- -D warnings
+```
+
+The [branch workflow](../.github/workflows/desktop-profiles.yml) runs these native scenarios on macOS, Windows and Linux. To reproduce locally on macOS, run the following from the repository root. Use `linux` or `windows` for the platform variable on those systems. Linux needs a display or `xvfb-run -a`.
+
+```sh
+export TAURI_ENV_PLATFORM=macos
+pnpm build
+cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol
+
+previous=$(mktemp -d)
+git archive d37d8928acea6252d5acae1ee1e2094a8fa694ce | tar -x -C "$previous"
+(cd "$previous" && pnpm install --frozen-lockfile && pnpm build)
+UTSUWA_TEST_RELEASE="$previous/build" cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol
+```
+
+The first run opens two native WebViews with a synthetic populated save. It adds a wardrobe file, switches both windows, comes back and verifies recovery. The second run edits the fixture with the released v0.23.1 frontend, upgrades, creates another companion, reopens the old frontend, uses its global reset and upgrades again. It compares saved records and file hashes. Only the test executable serves the old frontend. It uses today's Tauri host and does not install or run an older OS package.
+
+An old desktop build sees the original companion. Its reset can erase that original. Before downgrading, preserve the recovery directory and export any companions you need to transfer. Test a rollback only with disposable data.

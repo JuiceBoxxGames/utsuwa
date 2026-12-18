@@ -58,15 +58,22 @@
 
 	<h2 id="where-your-data-lives">Where your data lives</h2>
 	<p>
-		Everything that makes your companion yours lives on your device: conversation history,
-		extracted memories, companion state, persona and display settings, and the API keys you enter.
-		In the web app this is your browser's local storage (IndexedDB and localStorage); in the
-		desktop app it's the app's own local storage on your computer. None of it is uploaded to or
-		stored on our servers.
+		Utsuwa saves conversation history, memories, companion state, settings, API keys and files
+		on your device. The web app uses IndexedDB, localStorage and the browser's private file
+		system where available. The desktop app keeps each companion's data separately on your
+		computer. Anyone who can open the app in the same desktop account can switch profiles.
 	</p>
 	<p>
-		To delete your data, use the reset options in the app's settings, clear your browser's site
-		data, or uninstall the desktop app. There is no copy on our side to ask us to delete.
+		Desktop local backups include settings, saved credentials and files. Utsuwa encrypts
+		these copies with a key stored on the same computer. Resetting or deleting a companion
+		keeps its backups. Remove those separately under Settings &gt; Data &gt; Local backups.
+		You can also clear the website's data in your browser. Delete any downloaded save files
+		separately. We have no copy of your saves on our servers.
+	</p>
+	<p>
+		Wardrobe model files stay on your device. When you let your companion choose a look,
+		Utsuwa can include its name and description in messages to the AI provider. The optional
+		tone hint applies while the companion wears that look.
 	</p>
 
 	<h2 id="how-messages-reach-your-provider">How your messages reach your AI provider</h2>

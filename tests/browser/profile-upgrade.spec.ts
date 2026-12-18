@@ -35,7 +35,7 @@ test('a completely fresh installation can add a companion without overwriting it
 	expect(first.storage).toBe('utsuwa-db');
 });
 
-for (const schema of [1, 2, 3]) {
+for (const schema of [1, 2, 3, 4, 5]) {
 	test('opening a schema ' + schema + ' save preserves prior records and files', async ({ page }) => {
 		await install(page, false, schema);
 		await ready(page, 'Tsuki');
@@ -46,7 +46,11 @@ for (const schema of [1, 2, 3]) {
 		expect(original.facts[0].id).toBe(11);
 		expect(original.turns[0].sessionId).toEqual(original.sessions[0].id);
 		expect(original.assets.vrm['model-blob-custom-fixture']).toHaveLength(32);
-		expect(original.reminders).toEqual([]);
+		if (schema < 4) expect(original.reminders).toEqual([]);
+		else {
+			expect(original.reminders).toHaveLength(1);
+			expect(original.reminders[0]).toMatchObject({ id: 31, sessionId: 71, executed: 0, content: 'Original reminder' });
+		}
 		await page.reload();
 		await ready(page, 'Tsuki');
 		expect(await readSave(page)).toEqual(original);

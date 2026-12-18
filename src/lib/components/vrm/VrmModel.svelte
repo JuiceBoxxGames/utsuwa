@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { T, useThrelte, useTask } from '@threlte/core';
-	import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-	import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
+	import { vrmLoader } from '$lib/utils/vrm-loader';
+	import { VRMUtils, type VRM } from '@pixiv/three-vrm';
 	import { createVRMAnimationClip } from '@pixiv/three-vrm-animation';
 	import { loadVrmAnimation } from '$lib/services/vrm-animations';
 	import { vrmStore } from '$lib/stores/vrm.svelte';
@@ -345,13 +345,7 @@
 		if (!shown) vrmStore.setLoading(true);
 		vrmStore.setError(null);
 
-		const loader = new GLTFLoader();
-		loader.crossOrigin = 'anonymous';
-		loader.register(parser => {
-			const plugin = new VRMLoaderPlugin(parser);
-			plugin.metaPlugin.needThumbnailImage = true;
-			return plugin;
-		});
+		const loader = vrmLoader(source);
 
 		async function load() {
 			const gltf = await loader.loadAsync(source);

@@ -90,6 +90,10 @@ Settings > Display > **Conversation layout** has two options.
 
 The visible chat history lasts until you reload. Her memory of your conversations stays. Settings > Display also sets the text reveal speed, the typing indicator delay, and an optional wait tone. See the [Settings Reference](/docs/guides/settings-reference#display).
 
+## Wardrobe
+
+Under **Settings > Character**, choose a base avatar and use **Add look** to add a VRM of the same person in a different outfit. Choose **Wear** to switch by hand. If you enable **Let my companion choose this look**, your provider receives its name and description. The optional tone hint applies while worn. Files stay in this browser. [Wardrobe settings](/docs/guides/settings-reference#profile-tab) explain the cooldown and file requirements.
+
 ## Voice
 
 ### Her voice
@@ -161,7 +165,7 @@ She remembers facts about you, your conversations, and the photos you show her. 
 
 ## Backups
 
-Everything lives on your device. Settings > Data > **Download Save File** exports your character, memories, and conversation history as a JSON file. **Import Save** restores it, replacing or merging with what you have. Keys, settings, avatars, animations, and photos are not in the save. See [Backups](/docs/guides/memory#backups-export-and-import).
+Everything lives on your device. Settings > Data > **Download Save File** exports your character, memories, and conversation history as a JSON file. **Import Save** restores it, replacing or merging with what you have. Keep separate copies of your files. The JSON excludes keys, settings, avatars, looks, animations, photos and reminders. See [Backups](/docs/guides/memory#backups-export-and-import).
 
 ## Keep the screen awake
 

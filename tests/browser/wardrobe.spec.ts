@@ -1,6 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
 import { openApp, snap, waitForHydration } from './helpers';
+import { configureChat, create, install, ready, send } from './profile-helpers';
 
 async function settings(page: Page) {
 	await page.context().route(/huggingface\.co|cdn-lfs|cdn\.jsdelivr\.net/, route => route.abort());
@@ -133,6 +134,8 @@ test('rejects invalid, externally linked and incompatible looks while keeping th
 	delete missing.extensions.VRM.humanoid;
 	for (const [file, reason] of [
 		[Buffer.from('garbage'), 'readable VRM'],
+		[replaceJson({ ...doc, images: [null] }), 'readable VRM'],
+		[replaceJson({ ...doc, buffers: {} }), 'readable VRM'],
 		[replaceJson({ ...doc, images: [{ uri: 'https://example.invalid/image.jpg' }] }), 'all textures'],
 		[replaceJson(missing), 'humanoid'],
 		[replaceJson(incompatible), 'blink and mood']
@@ -238,4 +241,47 @@ test('the IndexedDB fallback works without a file system, including custom base 
 	await page.getByRole('button', { name: /Wardrobe AvatarSample_B/ }).click();
 	await expect(page.getByText('File unavailable')).toBeVisible();
 	await expect(page.getByRole('button', { name: 'Wear Rainy day' })).toBeDisabled();
+});
+
+test('a chat reply can wear an enabled look without sending private descriptions or files', async ({ page }) => {
+	test.setTimeout(90000);
+	await install(page);
+	await create(page, 'Nori');
+	await ready(page, 'Nori');
+	await add(page, false, 'Private uniform');
+	const privateId = (await status(page)).id;
+	await page.getByRole('button', { name: 'Edit Private uniform' }).click();
+	await page.getByLabel('Description').fill('Private hand-stitched jacket');
+	await page.getByLabel('Tone hint').fill('Private tone');
+	await page.getByRole('button', { name: 'Save look' }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	await add(page, true);
+	const chosen = (await status(page)).prompt.choices[0].id;
+	await configureChat(page, 'wardrobe-test', 'gpt-4o-mini');
+	const requests: string[] = [];
+	await page.route('**/api/chat', async route => {
+		const body = route.request().postData()!;
+		requests.push(body);
+		const state = { look: requests.length === 1 ? chosen : privateId };
+		const reply = 'Ready.\n```json\n' + JSON.stringify(state) + '\n```';
+		await route.fulfill({ contentType: 'text/plain', body: '0:' + JSON.stringify(reply) + '\n' });
+	});
+	await page.goto('/app');
+	await waitForHydration(page, false);
+	await status(page);
+	await send(page, 'It is raining today.');
+	expect(await status(page)).toMatchObject({ active: chosen, remaining: 3 });
+	expect(requests[0]).toContain('Rainy day');
+	expect(requests[0]).toContain('Red raincoat');
+	expect(requests[0]).toContain(chosen);
+	expect(requests[0]).not.toContain('Quietly cheerful');
+	await send(page, 'Are we ready to go?');
+	expect(requests[1]).toContain('Quietly cheerful');
+	expect(requests[1]).toContain('cooldown');
+	expect(await status(page)).toMatchObject({ active: chosen, remaining: 2 });
+	for (const request of requests) {
+		for (const secret of ['Private uniform', 'hand-stitched jacket', 'Private tone', privateId,
+			'blob:', 'base64,', 'model/vrm', 'Vita.vrm']) expect(request).not.toContain(secret);
+	}
+	expect(requests).toHaveLength(2);
 });

@@ -20,6 +20,7 @@ import { coordinate, SwitchFailure, type Failure } from './coordination';
 import { beginDataChange, commitDirectory, readDirectory } from './directory';
 import { discardProfile, stageProfile, type NewProfile } from './data';
 import { makeBackup } from './backup';
+import { rememberTranscript, restoreTranscript } from './transcript';
 import { profilesEnabled, profileSession } from './runtime';
 
 const errors: Record<Failure, () => string> = {
@@ -42,6 +43,7 @@ const initialActivation = profileSession.catalog?.activation ?? '';
 const current = $derived(catalog ?? catalogFor(characterStore.name, vrmGalleryStore.activeModelId ?? undefined));
 let busy = $state(false);
 let reloading = false;
+let transcriptReady: Promise<void> | undefined;
 let coordinator: ReturnType<typeof coordinate> | undefined;
 
 async function pause(remote: boolean) {
@@ -62,6 +64,8 @@ async function pause(remote: boolean) {
 	try {
 		chatDraftStore.rememberDraft();
 		await flushPendingTurns();
+		await transcriptReady;
+		await rememberTranscript();
 		await characterStore.flushForSwitch();
 		await vrmGalleryStore.whenReady();
 		// The user may have opened Character directly on a first install.
@@ -74,6 +78,8 @@ async function pause(remote: boolean) {
 
 function resume() {
 	if (reloading) return;
+	// Keep this cursor only when a switch is actually reloading the window.
+	try { sessionStorage.removeItem(STORAGE_INVENTORY.sessionTranscript); } catch { /* no cursor */ }
 	document.body.inert = false;
 	profileSession.paused = busy = false;
 }
@@ -93,11 +99,17 @@ async function sync() {
 		const next = await readDirectory();
 		if (next && catalog) {
 			for (const old of catalog.profiles) {
-				if (!next.profiles.some(p => p.id === old.id)) sessionStorage.removeItem(storageFor(old.id).sessionDraft);
+				if (!next.profiles.some(p => p.id === old.id)) {
+					sessionStorage.removeItem(storageFor(old.id).sessionDraft);
+					sessionStorage.removeItem(storageFor(old.id).sessionTranscript);
+				}
 			}
 		}
 		if ((next?.activation ?? '') !== initialActivation || (!next && catalog)) {
-			if (next?.active === current.active) sessionStorage.removeItem(STORAGE_INVENTORY.sessionDraft);
+			if (next?.active === current.active && next.discardDraft) {
+				sessionStorage.removeItem(STORAGE_INVENTORY.sessionDraft);
+				sessionStorage.removeItem(STORAGE_INVENTORY.sessionTranscript);
+			}
 			reload();
 		}
 		else if (next && next.revision > (catalog?.revision ?? 0)) catalog = next;
@@ -109,6 +121,8 @@ async function sync() {
 
 function start() {
 	if (!profilesEnabled) return;
+	// A missing or malformed UI cursor cannot damage the durable history.
+	transcriptReady = restoreTranscript().catch(() => {});
 	coordinator = coordinate({ activation: () => initialActivation, pause, resume, sync });
 	return () => {
 		coordinator?.close();
@@ -189,11 +203,12 @@ async function change(command: ManageProfile) {
 
 // Cross-database changes cannot share an IndexedDB transaction. Verify a
 // recovery copy first, and force both windows to discard stale state on exit.
-async function changeData(work: () => Promise<void>) {
+async function changeData(work: () => Promise<void>, operation: 'merge' | 'replace' | 'reset') {
 	await exclusive(async verify => {
 		await backup();
 		const base = await registerOriginal();
 		const next = updateCatalog(base, { type: 'activate', id: base.active });
+		if (operation !== 'merge') next.discardDraft = true;
 		await verify(next);
 		await beginDataChange(base.revision, next);
 		await work();
@@ -213,7 +228,7 @@ async function reset() {
 		await clearLookFiles(STORAGE_INVENTORY);
 		for (const store of targets.localforage) await localforage.createInstance(store).clear();
 		for (const key of targets.localStorage) localStorage.removeItem(key);
-	});
+	}, 'reset');
 }
 
 export const profileManager = {

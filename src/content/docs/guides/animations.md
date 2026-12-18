@@ -97,4 +97,4 @@ Talking always uses the built-in talking motion. It is not configurable.
 
 Uploaded files and their names, descriptions, and switches are stored on this device, in this browser or in the desktop app. The main window and the desktop overlay share them.
 
-They are **not** part of the save file from Settings > Data, and **Clear All Data** does not remove them. To move them to another device, upload the same files there. To remove them, delete each upload.
+Desktop local backups include uploaded animations. JSON saves leave them out, so keep the originals to use on another device. You can delete each upload separately. A desktop profile reset removes the active companion's animations. On the web, **Clear All Data** removes all uploaded animations.

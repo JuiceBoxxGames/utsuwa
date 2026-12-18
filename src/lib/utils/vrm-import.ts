@@ -1,6 +1,6 @@
-import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
-import { LoadingManager, Matrix4, Quaternion, Vector3 } from 'three';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { VRMUtils, type VRM } from '@pixiv/three-vrm';
+import { Matrix4, Quaternion, Vector3 } from 'three';
+import { vrmLoader } from '$lib/utils/vrm-loader';
 import { m } from '$lib/paraglide/messages';
 import { thumbnailForVrm } from './vrm-thumbnail';
 
@@ -71,20 +71,15 @@ export async function inspectVrm(file: File, baseUrl?: string) {
 	if (!doc.extensions.VRM?.humanoid?.humanBones?.length && !doc.extensions.VRMC_vrm?.humanoid?.humanBones?.head) {
 		throw new Error(m.app_look_bones());
 	}
-	const resources = [...(doc.buffers ?? []), ...(doc.images ?? [])];
+	if (!Array.isArray(doc.buffers) || !doc.buffers.length ||
+		(doc.images !== undefined && !Array.isArray(doc.images))) throw new Error(m.app_look_invalid());
+	const resources = [...doc.buffers, ...(doc.images ?? [])];
+	if (resources.some(item => !item || typeof item !== 'object' ||
+		(item.uri !== undefined && typeof item.uri !== 'string'))) throw new Error(m.app_look_invalid());
 	if (resources.some(item => item.uri !== undefined && !/^data:/i.test(item.uri))) {
 		throw new Error(m.app_look_external());
 	}
-	const manager = new LoadingManager().setURLModifier(url => {
-		if (!/^(?:blob:|data:)/i.test(url)) throw new Error(m.app_look_external());
-		return url;
-	});
-	const loader = new GLTFLoader(manager);
-	loader.register(parser => {
-		const plugin = new VRMLoaderPlugin(parser);
-		plugin.metaPlugin.needThumbnailImage = true;
-		return plugin;
-	});
+	const loader = vrmLoader();
 	let result;
 	try {
 		result = await loader.parseAsync(await file.arrayBuffer(), '');

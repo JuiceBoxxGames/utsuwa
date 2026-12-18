@@ -1,6 +1,6 @@
 import { embeddedThumbnail, imageToDataUrl } from '../services/avatar/vrm-setup';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
-import { VRMLoaderPlugin, VRMUtils, type VRM } from '@pixiv/three-vrm';
+import { vrmLoader } from '$lib/utils/vrm-loader';
+import { VRMUtils, type VRM } from '@pixiv/three-vrm';
 import {
 	WebGLRenderer,
 	Scene,
@@ -36,16 +36,7 @@ function applyRelaxedPose(vrm: VRM) {
  * falls back to rendering the model in a relaxed pose offscreen.
  */
 export async function generateVrmThumbnail(url: string): Promise<string | null> {
-	const loader = new GLTFLoader();
-	loader.crossOrigin = 'anonymous';
-	loader.register((parser) => {
-		const plugin = new VRMLoaderPlugin(parser);
-		if (plugin.metaPlugin) {
-			plugin.metaPlugin.needThumbnailImage = true;
-		}
-		return plugin;
-	});
-
+	const loader = vrmLoader(url);
 	let vrm: VRM | undefined;
 	try {
 		const gltf = await loader.loadAsync(url);

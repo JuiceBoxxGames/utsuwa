@@ -32,8 +32,24 @@ function verify(expected: Uint8Array, actual: Uint8Array) {
 	}
 }
 
+async function readRange(io: BackupIO, id: string, range: Range, mime?: string) {
+	if (!Number.isSafeInteger(range.first) || range.first < 1 || !Number.isSafeInteger(range.size) ||
+		range.size < 0 || range.count !== Math.ceil(range.size / PART_SIZE)) throw new Error('Invalid part range');
+	const parts: ArrayBuffer[] = [];
+	for (let i = 0; i < range.count; i++) {
+		const bytes = await io.read(id, range.first + i, false);
+		if (bytes.byteLength !== Math.min(PART_SIZE, range.size - i * PART_SIZE)) {
+			throw new Error('Incomplete recovery copy');
+		}
+		parts.push(bytes.slice().buffer);
+	}
+	const result = new Blob(parts, { type: mime });
+	return mime === undefined ? decodeRecord(new Uint8Array(await result.arrayBuffer())) : result;
+}
+
 async function manifest(io: BackupIO, id: string): Promise<Snapshot> {
-	const snapshot = decodeRecord(await io.read(id, 0, false)) as Snapshot;
+	const header = decodeRecord(await io.read(id, 0, false)) as Snapshot | { index: Range };
+	const snapshot = 'index' in header ? await readRange(io, id, header.index) as Snapshot : header;
 	if (snapshot?.version !== 1 || snapshot.id !== id || !isProfileId(snapshot.profile?.id) ||
 		!Array.isArray(snapshot.entries) || !snapshot.entries.some(e => e.kind === 'settings') ||
 		(!snapshot.legacy && !snapshot.entries.some(e => e.kind === 'table' && e.table === 'characterStates'))) {
@@ -117,7 +133,11 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 			.map(key => [key, localStorage.getItem(key)]);
 		entries.push({ kind: 'settings', range: await write(settings) });
 		const snapshot: Snapshot = { id, version: 1, legacy: legacy || undefined, createdAt: Date.now(), profile, entries, bytes: total };
-		await writePart(0, encodeRecord(snapshot));
+		// A large photo library can push the manifest itself over the IPC
+		// limit. Keep the single-part format for smaller recovery copies.
+		const encoded = encodeRecord(snapshot);
+		await writePart(0, encoded.length <= PART_SIZE ? encoded :
+			encodeRecord({ index: await write(new Blob([encoded])) }));
 		await io.finish(id);
 		return await manifest(io, id);
 	} catch (error) {
@@ -163,19 +183,9 @@ export async function restoreBackup(id: string, db: UtsuwaDatabase, destination:
 async function restoreEntries(db: Dexie, io: BackupIO, snapshot: Snapshot, to: Inventory) {
 	const { id } = snapshot;
 	const from = storageFor(snapshot.profile.id);
-	async function read(range: Range, mime?: string) {
-		const parts: ArrayBuffer[] = [];
-		for (let i = 0; i < range.count; i++) {
-			parts.push((await io.read(id, range.first + i, false)).slice().buffer);
-		}
-		const result = new Blob(parts, { type: mime });
-		if (result.size !== range.size) throw new Error('Incomplete recovery copy');
-		return mime === undefined ? decodeRecord(new Uint8Array(await result.arrayBuffer())) : result;
-	}
-
 	for (const entry of snapshot.entries) {
 		if (entry.kind === 'table') {
-			const rows = await read(entry.range) as { id: number }[];
+			const rows = await readRange(io, id, entry.range) as { id: number }[];
 			const table = db.table(entry.table);
 			await table.bulkAdd(rows);
 			const restored = await table.bulkGet(rows.map(row => row.id));
@@ -183,7 +193,7 @@ async function restoreEntries(db: Dexie, io: BackupIO, snapshot: Snapshot, to: I
 		} else if (entry.kind === 'asset') {
 			if (!Object.hasOwn(to.localforage, entry.store)) throw new Error('Unknown file store');
 			const assets = localforage.createInstance(to.localforage[entry.store]);
-			const value = await read(entry.range, entry.mime);
+			const value = await readRange(io, id, entry.range, entry.mime);
 			await assets.setItem(entry.key, value);
 			const restored = await assets.getItem(entry.key);
 			if (value instanceof Blob) {
@@ -196,7 +206,7 @@ async function restoreEntries(db: Dexie, io: BackupIO, snapshot: Snapshot, to: I
 				}
 			} else verify(encodeRecord(value), encodeRecord(restored));
 		} else if (entry.kind === 'settings') {
-			const settings = await read(entry.range) as [string, string][];
+			const settings = await readRange(io, id, entry.range) as [string, string][];
 			for (const [source, raw] of settings) {
 				const key = translateKey(source, from, to);
 				if (typeof raw !== 'string') throw new Error('Missing setting');

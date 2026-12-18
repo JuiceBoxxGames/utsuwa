@@ -24,6 +24,7 @@ export async function discardProfile(id: string) {
 	const targets = listProfileTargets(storage, Object.keys(localStorage));
 	for (const key of targets.localStorage) localStorage.removeItem(key);
 	sessionStorage.removeItem(storage.sessionDraft);
+	sessionStorage.removeItem(storage.sessionTranscript);
 	await clearLookFiles(storage);
 	await Dexie.delete(storage.indexedDb);
 	for (const asset of targets.localforage) {

@@ -1,7 +1,9 @@
 // Frozen v0.23.1 layout, deliberately independent of the application's schema.
 // Only execute in an empty test origin. A previously used database is a test failure.
 async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki', schema = 6) {
-	if (localStorage.length) throw new Error('Fixture must run in a fresh test origin');
+	if (localStorage.length || (indexedDB.databases && (await indexedDB.databases()).length)) {
+		throw new Error('Fixture must run in a fresh test origin');
+	}
 	const now = new Date();
 	const original = {
 		id: 13, name, systemPrompt: 'Original private prompt', extensions: {},
@@ -17,9 +19,11 @@ async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki', schema = 6
 	// Dexie multiplies its schema version by ten in IndexedDB.
 	const request = indexedDB.open('utsuwa-db', schema * 10);
 	await new Promise((resolve, reject) => {
+		let initialized = false;
 		request.onerror = () => reject(request.error);
 		request.onupgradeneeded = event => {
 			if (event.oldVersion) throw new Error('Refusing to seed a used database');
+			initialized = true;
 			const db = request.result;
 			/** @param {string} name @param {string[]} fields @param {object} row */
 			function table(name, fields, row) {
@@ -50,11 +54,16 @@ async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki', schema = 6
 				id: 21, sessionId: 71, role: 'user', content: 'Original private message', createdAt: now
 			});
 			table('completedEvents', ['eventId', 'completedAt'], { id: 91, eventId: 'fixture-event', completedAt: now });
-			if (schema === 6) table('reminders', ['sessionId', 'triggerAt', 'executed', 'dismissed', '[executed+triggerAt]'], {
+			if (schema >= 4) table('reminders', ['sessionId', 'triggerAt', 'executed',
+				...(schema >= 5 ? ['[executed+triggerAt]'] : []), ...(schema >= 6 ? ['dismissed'] : [])], {
 				id: 31, content: 'Original reminder', sessionId: 71, triggerAt: new Date('2099-01-01'), executed: 0, createdAt: now
 			});
 		};
-		request.onsuccess = () => { request.result.close(); resolve(true); };
+		request.onsuccess = () => {
+			request.result.close();
+			if (initialized) resolve(true);
+			else reject(new Error('Refusing to reuse an existing database'));
+		};
 	});
 	/** @param {string} name @param {string} storeName @param {Record<string, unknown>} values */
 	async function assets(name, storeName, values) {
@@ -73,16 +82,22 @@ async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki', schema = 6
 			}
 		}
 		await new Promise((resolve, reject) => {
+			let created = false;
 			const open = indexedDB.open(name, 2);
 			open.onerror = () => reject(open.error);
 			open.onupgradeneeded = event => {
 				if (event.oldVersion) throw new Error('Refusing to seed a used asset store');
+				created = true;
 				if (open.transaction) open.transaction.onerror = () => reject(new Error('Cannot seed ' + name));
 				const store = open.result.createObjectStore(storeName);
 				open.result.createObjectStore('local-forage-detect-blob-support');
 				for (const [key, value] of Object.entries(values)) store.add(value, key);
 			};
-			open.onsuccess = () => { open.result.close(); resolve(true); };
+			open.onsuccess = () => {
+				open.result.close();
+				if (created) resolve(true);
+				else reject(new Error('Refusing to reuse an existing asset store'));
+			};
 		});
 	}
 	const model = await (await fetch('/models/Vita.vrm')).blob();

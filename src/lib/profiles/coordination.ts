@@ -39,6 +39,8 @@ async function hasPeer() {
 export function coordinate(hooks: Hooks) {
 	const bus = new BroadcastChannel(PROFILE_CHANNEL);
 	let held: string | null = null;
+	let preparing: Promise<void> | undefined;
+	let releasing = false;
 	let pending: { step: Step; answer(error?: Failure): void } | undefined;
 	let watchdog: ReturnType<typeof setTimeout> | undefined;
 
@@ -50,11 +52,18 @@ export function coordinate(hooks: Hooks) {
 	}
 
 	async function release(ticket: string) {
-		if (held !== ticket) return;
+		if (held !== ticket || releasing) return;
+		releasing = true;
 		clearTimeout(watchdog);
 		try {
+			// A timeout can arrive while the other window is still waiting
+			// on a reminder or an IndexedDB write. Resume after that pause
+			// settles, or a late completion could leave the UI inert.
+			await preparing?.catch(() => {});
 			await hooks.sync();
 		} finally {
+			preparing = undefined;
+			releasing = false;
 			held = null;
 			hooks.resume();
 		}
@@ -83,15 +92,16 @@ export function coordinate(hooks: Hooks) {
 			held = ticket;
 			watch(ticket);
 			try {
-				await hooks.pause(true);
-				if (held === ticket) post({ action: 'ack', ticket, step: action });
+				preparing = hooks.pause(true);
+				await preparing;
+				if (held === ticket && !releasing) post({ action: 'ack', ticket, step: action });
 			} catch (e) {
 				post({ action: 'ack', ticket, step: action, error: e instanceof SwitchFailure ? e.kind : 'save' });
 				await release(ticket);
 			}
 			return;
 		}
-		if (ticket !== held) return;
+		if (ticket !== held || releasing) return;
 		if (action === 'heartbeat') watch(ticket);
 		if (action === 'ack' && pending?.step === data.step) pending.answer(data.error);
 		if (action === 'release') await release(ticket);

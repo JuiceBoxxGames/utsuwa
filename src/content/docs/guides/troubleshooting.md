@@ -74,7 +74,7 @@ Rate limit errors come from the provider. Wait a few minutes, check the provider
 
 ### Uploading a model does nothing
 
-The uploader only accepts files whose name ends in lowercase `.vrm`. A file named `Model.VRM` is ignored without a message. Rename it to end in `.vrm` and upload again.
+Choose a complete VRM 0.x or 1.0 file with a .vrm extension. The uploader accepts upper and lower case. Embed textures in the file. For a wardrobe look, include blink and mood expressions.
 
 ### Model not loading
 
@@ -97,7 +97,7 @@ Utsuwa needs WebGL to draw your companion. Turn on hardware acceleration in your
 
 ### Removing uploaded models
 
-The avatar gallery has no delete button. Settings > Developer > **Clear VRM Storage** removes every uploaded model at once, without asking.
+To remove a look, choose **Edit** in **Wardrobe**, then **Delete look**. The base avatar stays in the gallery. On the web, **Settings > Developer > Clear VRM Storage** clears all uploaded models and looks without asking. On desktop, resetting a companion also removes its files. Check your local backups before resetting.
 
 ## Expressions and Animations
 

@@ -1,5 +1,5 @@
-import { expect, test, type Page } from '@playwright/test';
-import { create, install, readSave, ready } from './profile-helpers';
+import { expect, test } from '@playwright/test';
+import { configureChat, create, install, readSave, ready, send } from './profile-helpers';
 import { waitForHydration } from './helpers';
 
 test('a remote turn and its session metadata can fail separately without dropping or duplicating a message', async ({ page }) => {
@@ -105,35 +105,6 @@ test('draft photos, microphone permission and an unanswered tool request each bl
 	expect(count).toBe(1);
 });
 
-async function configureChat(page: Page, key: string, model: string) {
-	await page.evaluate(async ({ key, model }) => {
-		const modulesPath = '/src/lib/stores/modules.svelte.ts';
-		const settingsPath = '/src/lib/stores/settings.svelte.ts';
-		const { modulesStore } = await import(/* @vite-ignore */ modulesPath);
-		const { settingsStore } = await import(/* @vite-ignore */ settingsPath);
-		settingsStore.markProviderAdded('openai');
-		settingsStore.setProviderConfig('openai', { apiKey: key, baseUrl: '', modelId: model });
-		await modulesStore.setModuleSettings('consciousness', { activeProvider: 'openai', activeModel: model });
-		await modulesStore.setModuleEnabled('consciousness', true);
-		const eventsPath = '/src/lib/engine/events.ts';
-		const dataPath = '/src/lib/data/events/index.ts';
-		const { eventsApi } = await import(/* @vite-ignore */ eventsPath);
-		const { allEvents } = await import(/* @vite-ignore */ dataPath);
-		await eventsApi.recordCompletedEvent(allEvents.find((e: { id: string }) => e.id === 'first_conversation'));
-	}, { key, model });
-}
-
-async function send(page: Page, text: string) {
-	const input = page.getByRole('textbox', { name: 'Message', exact: true });
-	await input.fill(text);
-	await page.getByRole('button', { name: 'Send message', exact: true }).click();
-	await expect(input).not.toHaveAttribute('readonly', '', { timeout: 15000 });
-	await expect.poll(async () => {
-		const turns = (await readSave(page)).turns;
-		return turns.at(-1)?.role;
-	}, { timeout: 15000 }).toBe('assistant');
-}
-
 test('outbound prompts, credentials, history and delayed broadcasts stay with their active companion', async ({ page }) => {
 	test.setTimeout(90000);
 	await install(page);
@@ -147,9 +118,15 @@ test('outbound prompts, credentials, history and delayed broadcasts stay with th
 	await create(page, 'Juniper');
 	await ready(page, 'Juniper');
 	await configureChat(page, 'forest-credential', 'gpt-4o');
+	await page.evaluate(async () => {
+		const path = '/src/lib/stores/display.svelte.ts';
+		(await import(/* @vite-ignore */ path)).displayStore.setChatDisplayMode('sidebar');
+	});
 	await page.goto('/app');
 	await waitForHydration(page, false);
 	await send(page, 'Juniper owns the violet compass.');
+	const conversation = page.locator('.chat-window .messages');
+	await expect(conversation.locator('.message')).toHaveCount(2);
 	const first = requests.join(' ');
 	expect(first).toContain('forest-credential');
 	expect(first).toContain('violet compass');
@@ -164,6 +141,8 @@ test('outbound prompts, credentials, history and delayed broadcasts stay with th
 	await picker('Juniper').click();
 	await page.getByRole('button', { name: 'Tsuki', exact: true }).click();
 	await expect(picker('Tsuki')).toBeVisible({ timeout: 15000 });
+	await expect(page.locator('body')).not.toContainText('violet compass');
+	expect(await page.evaluate(() => Object.values(sessionStorage).join(''))).not.toContain('violet compass');
 	requests.length = 0;
 	await send(page, 'Tsuki, what did we talk about?');
 	const second = requests.join(' ');
@@ -177,6 +156,10 @@ test('outbound prompts, credentials, history and delayed broadcasts stay with th
 	await picker('Tsuki').click();
 	await page.getByRole('button', { name: 'Juniper', exact: true }).click();
 	await expect(picker('Juniper')).toBeVisible({ timeout: 15000 });
+	await expect(conversation.locator('.message')).toHaveCount(2);
+	await expect(conversation).toContainText('violet compass');
+	await expect(conversation).not.toContainText('Tsuki');
+	await expect(conversation).toContainText('Understood.');
 	const current = await page.evaluate(async old => {
 		const path = '/src/lib/db/storage-inventory.ts';
 		const memoryPath = '/src/lib/engine/memory-session.ts';
@@ -201,6 +184,21 @@ test('outbound prompts, credentials, history and delayed broadcasts stay with th
 	expect(current.text).toContain('violet compass');
 	expect(current.text).not.toContain('Stale reply');
 	expect(current.text).not.toContain('Original private message');
+	requests.length = 0;
+	await send(page, 'Are we all set?');
+	expect((requests.join(' ').match(/violet compass/g) ?? []).length).toBe(1);
+	await expect(conversation.locator('.message')).toHaveCount(5);
+	page.once('dialog', dialog => dialog.accept());
+	await page.getByRole('button', { name: 'Clear chat history' }).click();
+	await expect(conversation.locator('.message')).toHaveCount(0);
+	await picker('Juniper').click();
+	await page.getByRole('button', { name: 'Tsuki', exact: true }).click();
+	await expect(picker('Tsuki')).toBeVisible({ timeout: 15000 });
+	await picker('Tsuki').click();
+	await page.getByRole('button', { name: 'Juniper', exact: true }).click();
+	await expect(picker('Juniper')).toBeVisible({ timeout: 15000 });
+	await expect(conversation.getByText('No messages yet.')).toBeAttached();
+	expect((await readSave(page)).turns).toHaveLength(4);
 });
 
 test('a reminder waiting behind a reply retains the old window until it dispatches once', async ({ page }) => {
@@ -272,4 +270,46 @@ test('concurrent switch requests do not double-commit or leave a window paused',
 	await expect(overlay.getByRole('button', { name: 'Switch companion, currently Tsuki' })).toBeVisible({ timeout: 15000 });
 	expect(Number(await page.evaluate(() => localStorage.getItem('utsuwa.profiles.revision')))).toBe(revision + 1);
 	expect((await readSave(overlay)).storage).toEqual((await readSave(page)).storage);
+});
+
+test('a cancelled switch cannot leave a late reminder poll holding the other window', async ({ page }) => {
+	await install(page);
+	const result = await page.evaluate(async () => {
+		const stores = '/src/lib/stores/reminders.svelte.ts';
+		const { reminderStore } = await import(/* @vite-ignore */ stores);
+		const original = Object.getOwnPropertyDescriptor(reminderStore, 'currentPoll')!;
+		let started!: () => void, settle!: () => void;
+		const poll = new Promise<void>(resolve => { settle = resolve; });
+		const waiting = new Promise<void>(resolve => { started = resolve; });
+		Object.defineProperty(reminderStore, 'currentPoll', { get() { started(); return poll; } });
+		const channel = new BroadcastChannel('utsuwa.profiles.switch');
+		const messages: string[] = [];
+		const cancelled = new Promise<void>(resolve => {
+			channel.onmessage = event => {
+				messages.push(event.data.ticket);
+				if (event.data.ticket === 'barrier') resolve();
+			};
+		});
+		const resumed = new Promise<void>(resolve => {
+			const observer = new MutationObserver(() => {
+				if (!document.body.inert) { observer.disconnect(); resolve(); }
+			});
+			observer.observe(document.body, { attributes: true, attributeFilter: ['inert'] });
+		});
+		channel.postMessage({ action: 'prepare', ticket: 'cancelled', activation: '' });
+		await waiting;
+		channel.postMessage({ action: 'release', ticket: 'cancelled' });
+		// Messages from one sender arrive in order. Receiving the denial for
+		// this stale activation proves the release reached the coordinator.
+		channel.postMessage({ action: 'prepare', ticket: 'barrier', activation: 'stale' });
+		await cancelled;
+		Object.defineProperty(reminderStore, 'currentPoll', original);
+		settle();
+		await resumed;
+		channel.close();
+		return { messages, inert: document.body.inert };
+	});
+	expect(result).toEqual({ messages: ['barrier'], inert: false });
+	await create(page, 'Retry');
+	await ready(page, 'Retry');
 });

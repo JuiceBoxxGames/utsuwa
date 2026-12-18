@@ -252,6 +252,10 @@ test('a named merge keeps the persona, replace drops old reminders and the verif
 	value.data.facts[0].content = 'New fact';
 	for (const [index, mode] of ['merge', 'replace'].entries()) {
 		await openImport(page, value);
+		await page.evaluate(async () => {
+			const path = '/src/lib/stores/chat-draft.svelte.ts';
+			(await import(/* @vite-ignore */ path)).chatDraftStore.draft = 'Authored before the import';
+		});
 		await page.locator('input[value="' + mode + '"]').check();
 		const submit = page.getByRole('button', { name: 'Import', exact: true });
 		await page.locator('.target-name input').fill('Imported');
@@ -260,6 +264,11 @@ test('a named merge keeps the persona, replace drops old reminders and the verif
 		await submit.click();
 		await expect(page.getByRole('button', { name: 'Restore as new companion' })).toHaveCount(index + 1, { timeout: 30000 });
 		const changed = await readSave(page);
+		const draft = await page.evaluate(async () => {
+			const path = '/src/lib/stores/chat-draft.svelte.ts';
+			return (await import(/* @vite-ignore */ path)).chatDraftStore.draft;
+		});
+		expect(draft).toEqual(mode === 'merge' ? 'Authored before the import' : '');
 		expect(changed.storage).toEqual(original.storage);
 		expect(changed.settings).toEqual(original.settings);
 		expect(changed.mcp).toEqual(original.mcp);
@@ -462,4 +471,35 @@ test('a paginated backup preserves hundreds of linked records, sparse IDs and lo
 	await page.getByRole('button', { name: 'Restore as new companion' }).click();
 	await expect(page.getByRole('button', { name: 'Back up Tsuki copy' })).toBeVisible({ timeout: 25000 });
 	expect(await fingerprint()).toEqual(before);
+});
+
+test('a large recovery index spans multiple verified parts and rejects a missing final chunk', async ({ page }) => {
+	await install(page);
+	const result = await page.evaluate(async () => {
+		const path = '/src/lib/db/index.ts';
+		const backups = '/src/lib/profiles/backup.ts';
+		const adapter = '/src/lib/profiles/test-backup-io.ts';
+		const codec = '/src/lib/profiles/codec.ts';
+		const { db } = await import(/* @vite-ignore */ path);
+		const { makeBackup, listBackups } = await import(/* @vite-ignore */ backups);
+		const { testIO } = await import(/* @vite-ignore */ adapter);
+		const { decodeRecord } = await import(/* @vite-ignore */ codec);
+		// Stand in for thousands of asset keys without opening thousands
+		// of IndexedDB transactions in each browser.
+		const name = '雪'.repeat(360_000);
+		const copy = await makeBackup(db, { name, id: 'original' });
+		const { index } = decodeRecord(await testIO.read(copy.id, 0, false));
+		const before = await listBackups();
+		const read = testIO.read.bind(testIO);
+		testIO.read = async (id: string, part: number, pending: boolean) => {
+			if (id === copy.id && part === index.first + index.count - 1) throw new Error('Lost part');
+			return read(id, part, pending);
+		};
+		try {
+			const after = await listBackups();
+			return { parts: index.count, intact: before.backups[0].profile.name === name,
+				unreadable: after.unreadable, visible: after.backups.length };
+		} finally { testIO.read = read; }
+	});
+	expect(result).toEqual({ parts: 2, intact: true, unreadable: true, visible: 0 });
 });

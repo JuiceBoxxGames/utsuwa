@@ -79,3 +79,36 @@ export async function ready(page: Page, name: string) {
 		.toHaveText(name, { timeout: 25000 });
 	await waitForHydration(page, false);
 }
+
+export async function configureChat(page: Page, key: string, model: string) {
+	await page.evaluate(async ({ key, model }) => {
+		const modulesPath = '/src/lib/stores/modules.svelte.ts';
+		const settingsPath = '/src/lib/stores/settings.svelte.ts';
+		const { modulesStore } = await import(/* @vite-ignore */ modulesPath);
+		const { settingsStore } = await import(/* @vite-ignore */ settingsPath);
+		settingsStore.markProviderAdded('openai');
+		settingsStore.setProviderConfig('openai', { apiKey: key, baseUrl: '', modelId: model });
+		await modulesStore.setModuleSettings('consciousness', { activeProvider: 'openai', activeModel: model });
+		await modulesStore.setModuleEnabled('consciousness', true);
+		const eventsPath = '/src/lib/engine/events.ts';
+		const dataPath = '/src/lib/data/events/index.ts';
+		const { eventsApi } = await import(/* @vite-ignore */ eventsPath);
+		const { allEvents } = await import(/* @vite-ignore */ dataPath);
+		await eventsApi.recordCompletedEvent(allEvents.find((e: { id: string }) => e.id === 'first_conversation'));
+	}, { key, model });
+}
+
+export async function send(page: Page, text: string) {
+	const input = page.getByRole('textbox', { name: 'Message', exact: true });
+	await input.fill(text);
+	await page.getByRole('button', { name: 'Send message', exact: true }).click();
+	await expect(input).not.toHaveAttribute('readonly', '', { timeout: 15000 });
+	await expect.poll(async () => {
+		return page.evaluate(async text => {
+			const path = '/src/lib/db/index.ts';
+			const { db } = await import(/* @vite-ignore */ path);
+			const [reply, user] = await db.conversationTurns.orderBy(':id').reverse().limit(2).toArray();
+			return user?.content === text ? reply?.role : undefined;
+		}, text);
+	}, { timeout: 15000 }).toBe('assistant');
+}

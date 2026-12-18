@@ -71,6 +71,23 @@ fn release_assets(
 }
 
 fn main() {
+    // Earlier macOS versions lack per-profile WebKit storage. Never let the
+    // destructive rollback fixture fall back to the default data store.
+    #[cfg(target_os = "macos")]
+    {
+        let version = std::process::Command::new("/usr/bin/sw_vers")
+            .arg("-productVersion")
+            .output()
+            .expect("Cannot verify WebKit profile support");
+        assert!(
+            String::from_utf8_lossy(&version.stdout)
+                .split('.')
+                .next()
+                .and_then(|v| v.parse::<u32>().ok())
+                .is_some_and(|major| major >= 14),
+            "The isolated profile test requires macOS 14 or newer"
+        );
+    }
     assert!(
         !tauri::is_dev(),
         "Build with --features tauri/custom-protocol"

@@ -17,6 +17,7 @@ export interface Catalog {
 	revision: number;
 	active: string;
 	activation: string;
+	discardDraft?: true;
 	profiles: Profile[];
 }
 
@@ -81,6 +82,7 @@ export function updateCatalog(catalog: Catalog, change: ProfileChange): Catalog 
 		else current!.name = name;
 	}
 	if (change.type === 'activate' || change.type === 'add') {
+		delete next.discardDraft;
 		next.active = id;
 		next.activation = crypto.randomUUID();
 	} else if (change.type === 'archive' || change.type === 'restore') {

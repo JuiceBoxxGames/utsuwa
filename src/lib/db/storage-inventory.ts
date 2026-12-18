@@ -44,6 +44,7 @@ export function storageFor(id: string, activation = '') {
 		},
 		localStorageModulePrefix: prefix + 'utsuwa-module-',
 		sessionDraft: prefix + 'utsuwa-draft',
+		sessionTranscript: prefix + 'utsuwa-transcript',
 		broadcast: {
 			character: channel('utsuwa-character-state'),
 			reminders: channel('utsuwa-reminders'),
