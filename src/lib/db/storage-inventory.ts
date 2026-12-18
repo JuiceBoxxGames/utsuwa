@@ -8,6 +8,8 @@ export const DIRECTORY_SIGNAL = 'utsuwa.profiles.revision';
 export const PROFILE_CHANNEL = 'utsuwa.profiles.switch';
 export const DEVICE_HOTKEYS = 'utsuwa.device.hotkeys';
 export const PROFILE_PREFIX = 'utsuwa.profile.';
+// Schema 1 allowed multiple personas. Leave that database intact on desktop.
+export const CONVERTED_DB = 'utsuwa.profiles.converted-v1';
 
 const shared = {
 	overlayPosition: 'utsuwa-overlay-position',
@@ -18,12 +20,12 @@ const shared = {
 	colorMode: 'colorMode'
 };
 
-export function storageFor(id: string, activation = '') {
+export function storageFor(id: string, activation = '', converted = false) {
 	if (!isProfileId(id)) throw new Error('Invalid companion ID');
 	const prefix = id === ORIGINAL ? '' : PROFILE_PREFIX + id + '.';
 	const channel = (name: string) => prefix + name + (activation ? '.' + activation : '');
 	return {
-		indexedDb: prefix + 'utsuwa-db',
+		indexedDb: id === ORIGINAL && converted ? CONVERTED_DB : prefix + 'utsuwa-db',
 		lookDirectory: prefix + 'utsuwa-looks-v1',
 		localforage: {
 			vrm: { name: prefix + 'utsuwa-vrm', storeName: 'models' },
@@ -67,15 +69,19 @@ export let STORAGE_INVENTORY: Inventory = profilesEnabled
 	? new Proxy({} as Inventory, { get() { throw new Error('Companion storage is not ready'); } })
 	: storageFor(ORIGINAL);
 let bound = false;
-export function bindStorage(id: string, activation: string) {
+export function bindStorage(id: string, activation: string, converted = false) {
 	if (bound) throw new Error('A window cannot change storage while running');
-	STORAGE_INVENTORY = storageFor(id, activation);
+	STORAGE_INVENTORY = storageFor(id, activation, converted);
 	bound = true;
 }
 
 export function listProfileTargets(inventory: Inventory, keys: Iterable<string>) {
 	const owned = new Set(Object.values(inventory.localStorage));
 	for (const key of Object.values(shared)) owned.delete(key);
+	if (inventory.indexedDb === CONVERTED_DB) {
+		owned.delete(inventory.localStorage.legacyPersonaCards);
+		owned.delete(inventory.localStorage.legacyPersonaActiveId);
+	}
 	return {
 		localforage: Object.values(inventory.localforage),
 		localStorage: [...keys].filter(key => owned.has(key) || key.startsWith(inventory.localStorageModulePrefix))

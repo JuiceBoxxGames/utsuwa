@@ -65,6 +65,7 @@ function validPersona(value: unknown): value is Row {
 }
 
 function validState(row: Row, legacy: boolean) {
+	if (legacy && !validPersona({ ...row, name: row.name ?? '' })) return false;
 	if (legacy && row.firstMet == null && !Number.isFinite(row.energy) && !Number.isFinite(row.affection)) return false;
 	const required = ['firstMet', 'createdAt', 'updatedAt'];
 	if (!dates(row, legacy ? [] : required, ['lastInteraction', 'lastDecayAt', ...(legacy ? required : [])])) return false;
@@ -126,4 +127,62 @@ export function validateSaveFile(json: unknown): SaveFile | LegacySaveFile | nul
 		delete row.id;
 	}
 	return { ...json, data } as SaveFile | LegacySaveFile;
+}
+
+function legacyId(value: unknown) {
+	if (value == null || value === '') return '';
+	if (typeof value === 'string' || id(value)) return String(value);
+	return null;
+}
+
+// Old exports could contain several character cards. Match by ID even when
+// their order differs from the states. If ownership is unclear, stop before
+// showing an import action or starting a write transaction.
+export function saveFileChoices(json: unknown): (SaveFile | LegacySaveFile)[] {
+	const file = validateSaveFile(json);
+	if (!file) return [];
+	if (file.version === SAVE_FILE_VERSION) return [file];
+
+	const { personas = [], characterStates = [], ...rows } = (file as LegacySaveFile).data;
+	const tables = ['sessions', 'conversationTurns', 'facts', 'completedEvents'] as const;
+	const owners = new Set<string>();
+	for (const card of personas) {
+		const key = legacyId(card.personaId ?? card.id);
+		if (key === null) return [];
+		if (key) owners.add(key);
+	}
+	for (const table of [characterStates, ...tables.map(key => rows[key])]) {
+		for (const row of table) {
+			const key = legacyId(row.personaId);
+			if (key === null) return [];
+			if (key) owners.add(key);
+		}
+	}
+
+	const only = owners.size < 2 ? [...owners][0] ?? 'default' : undefined;
+	const groups = new Map<string, LegacySaveFile['data']>();
+	for (const [table, list] of [['personas', personas], ['characterStates', characterStates]] as const) {
+		for (const row of list) {
+			const key = legacyId(row.personaId ?? (table === 'personas' ? row.id : undefined)) || only;
+			if (!key) return [];
+			const group: LegacySaveFile['data'] = groups.get(key) ?? { facts: [], sessions: [], conversationTurns: [], completedEvents: [] };
+			if (group[table]) return [];
+			group[table] = [row];
+			groups.set(key, group);
+		}
+	}
+
+	const sessions = new Map<number, string>();
+	for (const table of tables) {
+		for (const { personaId, ...row } of rows[table]) {
+			const session = table === 'conversationTurns' && id(row.sessionId) ? sessions.get(row.sessionId) : undefined;
+			const key = legacyId(personaId) || session || only;
+			if (!key || (session && session !== key)) return [];
+			const group = groups.get(key);
+			if (!group) return [];
+			if (table === 'sessions' && id(row.id)) sessions.set(row.id, key);
+			group[table].push(row);
+		}
+	}
+	return Array.from(groups.values(), data => ({ ...file, data }));
 }

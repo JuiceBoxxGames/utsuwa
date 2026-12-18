@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { create, install, ready, readSave } from './profile-helpers';
+import { create, install, ready, readSave, seed } from './profile-helpers';
 import { waitForHydration } from './helpers';
 
 test('released saves open in place and retain their files, ids, settings and memories', async ({ page }) => {
@@ -40,7 +40,7 @@ for (const schema of [1, 2, 3, 4, 5]) {
 		await install(page, false, schema);
 		await ready(page, 'Tsuki');
 		const original = await readSave(page);
-		expect(original.storage).toBe('utsuwa-db');
+		expect(original.storage).toBe(schema === 1 ? 'utsuwa.profiles.converted-v1' : 'utsuwa-db');
 		expect(original.character).toHaveLength(1);
 		expect(original.character[0]).toMatchObject({ id: 13, name: 'Tsuki', totalInteractions: 1234 });
 		expect(original.facts[0].id).toBe(11);
@@ -55,8 +55,7 @@ for (const schema of [1, 2, 3, 4, 5]) {
 		await ready(page, 'Tsuki');
 		expect(await readSave(page)).toEqual(original);
 		if (schema === 1) {
-			// The old single-persona migration discards the other states.
-			// Check the untouched snapshot, then open it as a separate copy.
+			// Check the untouched snapshot, then restore the previously active persona.
 			expect(await page.evaluate(async () => {
 				const backup = '/src/lib/profiles/backup.ts';
 				const io = '/src/lib/profiles/test-backup-io.ts';
@@ -77,7 +76,7 @@ for (const schema of [1, 2, 3, 4, 5]) {
 			})).toEqual({ legacy: true, names: ['Tsuki', 'Retained legacy state'], other: 'Old companion record', card: 'Retained second card' });
 			await page.goto('/app/settings/data');
 			await page.getByRole('button', { name: 'Restore as new companion' }).click();
-			await expect(page.getByRole('button', { name: 'Back up Original companion copy' })).toBeVisible({ timeout: 25000 });
+			await expect(page.getByRole('button', { name: 'Back up Tsuki copy' })).toBeVisible({ timeout: 25000 });
 			const restored = await readSave(page);
 			expect(restored.character[0].name).toBe('Tsuki');
 			expect(restored.facts).toEqual(original.facts);
@@ -102,4 +101,97 @@ test('unreadable settings before the first profile leave all original bytes in p
 	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
 	await ready(page, 'Tsuki');
 	expect(await readSave(page)).toEqual(before);
+});
+
+test('pre-v2 personas open separately without editing the old database or copying credentials', async ({ page }) => {
+	await install(page, false, 1);
+	await ready(page, 'Tsuki');
+	const active = await readSave(page);
+	expect(active.turns.map((row: { content: string }) => row.content)).toEqual(['Original private message']);
+	expect(active.facts).toHaveLength(1);
+	expect(active.sessions).toHaveLength(1);
+	expect(active.events).toHaveLength(1);
+	await page.getByRole('button', { name: 'Switch to Retained second card' }).click();
+	await ready(page, 'Retained second card');
+	const other = await readSave(page);
+	expect(other.character).toHaveLength(1);
+	expect(other.character[0]).toMatchObject({
+		id: 77, name: 'Retained second card', systemPrompt: 'Other private prompt',
+		completedEvents: ['other-moment'], totalInteractions: 47
+	});
+	expect(other.facts).toMatchObject([{ id: 12, content: 'Other private fact' }]);
+	expect(other.sessions).toMatchObject([{ id: 72, keyTopics: ['other'] }]);
+	expect(other.turns).toMatchObject([{ id: 22, sessionId: 72, content: 'Other private message' }]);
+	expect(other.events).toMatchObject([{ id: 92, eventId: 'other-moment' }]);
+	expect(other.model).toBeNull();
+	expect(other.settings).toEqual({});
+	expect(other.mcp).toBeNull();
+	expect(other.assets.vrm).toEqual({});
+	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await ready(page, 'Tsuki');
+	expect(await readSave(page)).toEqual(active);
+	const legacy = await page.evaluate(() => new Promise((resolve, reject) => {
+		const request = indexedDB.open('utsuwa-db');
+		request.onerror = () => reject(request.error);
+		request.onsuccess = () => {
+			const db = request.result;
+			const tx = db.transaction(['characterStates', 'conversationTurns', 'companion']);
+			const counts = ['characterStates', 'conversationTurns', 'companion'].map(t => tx.objectStore(t).count());
+			tx.oncomplete = () => { db.close(); resolve([db.version, ...counts.map(n => n.result)]); };
+		};
+	}));
+	expect(legacy).toEqual([10, 2, 2, 1]);
+});
+
+test('an interrupted pre-v2 conversion hides partial copies and retries without duplicating records', async ({ page }) => {
+	await seed(page, false, 1);
+	await page.addInitScript(() => {
+		const add = IDBObjectStore.prototype.add;
+		IDBObjectStore.prototype.add = function (...args: Parameters<typeof add>) {
+			if (this.transaction.db.name.startsWith('utsuwa.profile.') &&
+				this.name === 'characterStates' && !sessionStorage.getItem('blockedConversion')) {
+				sessionStorage.setItem('blockedConversion', '1');
+				throw new DOMException('No space', 'QuotaExceededError');
+			}
+			return add.apply(this, args);
+		};
+	});
+	await page.goto('/app/settings/persona');
+	await expect(page.getByText(/couldn't finish separating an older save/)).toBeVisible({ timeout: 20000 });
+	await expect(page.getByRole('button')).toHaveCount(1);
+	const published = () => page.evaluate(() => new Promise((resolve, reject) => {
+		const request = indexedDB.open('utsuwa.profiles.v1');
+		request.onerror = () => reject(request.error);
+		request.onsuccess = () => {
+			const db = request.result;
+			const keys = db.transaction('records').objectStore('records').getAllKeys();
+			keys.onsuccess = () => { db.close(); resolve(keys.result); };
+		};
+	}));
+	expect(await published()).toEqual(['converting']);
+	await page.getByRole('button', { name: 'Try again' }).click();
+	await ready(page, 'Tsuki');
+	expect(await published()).toEqual(['active', 'mirror']);
+	const original = await readSave(page);
+	expect(original.turns).toMatchObject([{ id: 21, content: 'Original private message' }]);
+	await page.getByRole('button', { name: 'Switch to Retained second card' }).click();
+	await ready(page, 'Retained second card');
+	const other = await readSave(page);
+	expect(other.turns).toMatchObject([{ id: 22, sessionId: 72, content: 'Other private message' }]);
+	expect(other.character).toMatchObject([{ id: 77, totalInteractions: 47 }]);
+	await page.goto('/app/settings/data');
+	await page.getByLabel('Companion to restore').click();
+	await page.getByRole('option', { name: /Retained second card/ }).click();
+	await page.getByRole('button', { name: 'Restore as new companion' }).click();
+	await expect(page.getByRole('button', { name: 'Back up Retained second card copy' })).toBeVisible({ timeout: 25000 });
+	const copy = await readSave(page);
+	expect(copy.storage).not.toBe(other.storage);
+	expect(copy.turns).toEqual(other.turns);
+	expect(copy.character).toEqual(other.character);
+	expect(copy.sessions).toEqual(other.sessions);
+	expect(copy.facts).toEqual(other.facts);
+	expect(copy.model).toBeNull();
+	expect(copy.settings).toEqual({});
+	expect(copy.mcp).toBeNull();
+	expect(copy.assets).toEqual(other.assets);
 });

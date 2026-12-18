@@ -2,6 +2,8 @@
 	import { profilesEnabled } from '$lib/profiles/runtime';
 	import { availableName } from '$lib/profiles/catalog';
 	import { profileManager, profileError } from '$lib/profiles/manager.svelte';
+	import { saveFileChoices } from '$lib/db/save-file';
+	import LegacySelector from '$lib/profiles/LegacySelector.svelte';
 	import LocalBackups from '$lib/profiles/LocalBackups.svelte';
 	import { Icon } from '$lib/components/ui';
 	import { m } from '$lib/paraglide/messages';
@@ -11,12 +13,10 @@
 	import {
 		exportSave,
 		importSave,
-		validateSaveFile,
 		getSaveFilePreview,
 		downloadSaveFile,
 		clearAllData,
 		type SaveFile,
-		type SaveFilePreview,
 		type LegacySaveFile
 	} from '$lib/db/export';
 
@@ -25,9 +25,11 @@
 	let isClearing = $state(false);
 	let showClearConfirm = $state(false);
 
-	let pendingSave: SaveFile | LegacySaveFile | null = null;
 	let fileSelection = 0;
-	let importPreview = $state<SaveFilePreview | null>(null);
+	let choices = $state.raw<(SaveFile | LegacySaveFile)[]>([]);
+	let member = $state(0);
+	const pendingSave = $derived(choices[member]);
+	const importPreview = $derived(pendingSave ? getSaveFilePreview(pendingSave) : null);
 	let importMode = $state<'new' | 'merge' | 'replace'>(profilesEnabled ? 'new' : 'replace');
 	let confirmName = $state('');
 	let clearName = $state('');
@@ -62,23 +64,18 @@
 		const file = (event.target as HTMLInputElement).files?.[0];
 		if (!file) return;
 		const selection = ++fileSelection;
-		pendingSave = null;
+		choices = [];
+		member = 0;
 		confirmName = '';
 		if (profilesEnabled) importMode = 'new';
 		importError = null;
 		importSuccess = null;
-		importPreview = null;
 
 		try {
 			const text = await file.text();
 			if (selection !== fileSelection) return;
-			const validated = validateSaveFile(JSON.parse(text));
-			if (!validated) {
-				importError = m.app_data_import_invalid();
-				return;
-			}
-			pendingSave = validated;
-			importPreview = getSaveFilePreview(validated);
+			choices = saveFileChoices(JSON.parse(text));
+			if (!choices.length) importError = m.app_data_import_invalid();
 		} catch (error) {
 			if (selection !== fileSelection) return;
 			importError = error instanceof SyntaxError ? m.app_data_import_parse_failed() : m.app_data_import_read_failed();
@@ -106,8 +103,8 @@
 			if (importMode === 'new') return;
 			const result = await importSave(saveFile, importMode);
 			importSuccess = result;
-			pendingSave = null;
-			importPreview = null;
+			choices = [];
+			member = 0;
 
 			// Refresh the page after a short delay to reload stores
 			setTimeout(() => {
@@ -122,8 +119,8 @@
 
 	function cancelImport() {
 		fileSelection++;
-		pendingSave = null;
-		importPreview = null;
+		choices = [];
+		member = 0;
 		importError = null;
 		importSuccess = null;
 		if (fileInput) fileInput.value = '';
@@ -228,6 +225,10 @@
 						<Icon name="file" size={16} />
 						<span>{m.app_data_preview_title()}</span>
 					</div>
+					{#if choices.length > 1}
+						<LegacySelector names={choices.map(choice => getSaveFilePreview(choice).characterName)}
+							bind:value={() => member, next => { member = next ?? 0; confirmName = ''; }} />
+					{/if}
 					<div class="preview-details">
 						<div class="preview-row">
 							<span class="label">{m.app_data_exported()}</span>

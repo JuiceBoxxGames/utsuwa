@@ -255,8 +255,55 @@ if (window.top === window && location.protocol !== 'about:') {
 		await until(() => false, 'navigation after ' + phase);
 	}
 
+	async function previousPersonas() {
+		if (location.pathname.endsWith('robots.txt')) {
+			if (surface === 'main') {
+				await seedReleasedSave(false, 'Tsuki', 1);
+				localStorage.setItem('utsuwa-persona-active-id', 'other');
+				localStorage.setItem('probe-seeded', 'yes');
+			} else await until(() => localStorage.getItem('probe-seeded'), 'first generation save');
+			location.replace(surface === 'main' ? '/app/settings/persona' : '/overlay');
+			return;
+		}
+		const changed = localStorage.getItem('probe-switched');
+		const name = changed ? 'Tsuki' : 'Retained second card';
+		if (surface === 'overlay') {
+			await active(name);
+			localStorage.setItem('probe-overlay', name);
+			return;
+		}
+		await until(() => document.querySelector('.companion:has(.active) bdi')?.textContent === name, 'active persona ' + name);
+		await waitOverlay(name);
+		const [catalog] = await getRecords('utsuwa.profiles.v1', 'records');
+		if (!catalog.converted || catalog.profiles.length !== 2) throw new Error('Missing persona conversion');
+		const tsuki = catalog.profiles.find(p => p.name === 'Tsuki');
+		const personal = 'utsuwa.profile.' + tsuki.id + '.';
+		if (localStorage.getItem(personal + 'utsuwa-settings') || localStorage.getItem(personal + 'utsuwa-mcp-v1')) {
+			throw new Error('Original connection leaked to another persona');
+		}
+		for (const [db, expected] of [
+			['utsuwa-db', ['Original private message', 'Other private message']],
+			['utsuwa.profiles.converted-v1', ['Other private message']],
+			[personal + 'utsuwa-db', ['Original private message']]
+		]) {
+			const turns = await getRecords(db, 'conversationTurns');
+			if (JSON.stringify(turns.map(t => t.content)) !== JSON.stringify(expected)) throw new Error('Mixed legacy chats');
+		}
+		if ((await getRecords('utsuwa-db', 'characterStates')).length !== 2 ||
+			(await getRecords('utsuwa-db', 'companion')).length !== 1) throw new Error('Modified legacy data');
+		if (!changed) {
+			await log('verified active legacy persona and original rows');
+			localStorage.setItem('probe-switched', 'yes');
+			(await button('Switch to Tsuki')).click();
+			return;
+		}
+		await log('verified separate persona histories in both windows');
+		await invoke('probe_done', { error: '' });
+	}
+
 	async function run() {
 		if (rollback) return previousRelease();
+		if (legacy) return previousPersonas();
 		await log('opened ' + location.pathname);
 		if (location.pathname.endsWith('robots.txt')) {
 			if (surface === 'main') {

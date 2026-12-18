@@ -62,7 +62,7 @@ Both windows follow the same active companion. They share that companion's histo
 
 ## Companion profiles
 
-After you update, your existing companion keeps the same storage. Open **Settings > Character > Profile > Companions** and choose **Add companion**. Pick a name, avatar and mode. Utsuwa verifies a local backup before it adds your first extra companion.
+If you use the current single-companion app, your companion keeps the same storage after the update. Open **Settings > Character > Profile > Companions** and choose **Add companion**. Pick a name, avatar and mode. Utsuwa verifies a local backup before it adds your first extra companion.
 
 - **Start fresh** leaves the new companion without a provider. Set one up under **LLM Model**.
 - **Use a saved provider** copies one connection from the active companion, including its key and endpoint. Both profiles can incur charges on the same provider account. Choose a model separately. Editing the connection in one profile leaves the other unchanged.
@@ -74,6 +74,8 @@ Use **Switch** in Character settings or the companion button in the main window 
 Each companion has separate chats, memories, relationship progress, prompts, providers, voice settings, files, wardrobe and MCP permissions. Language, theme, shortcuts and window placement apply to the device. Anyone with access to the same desktop account can open the other companions and local backups.
 
 Use the pencil to rename a profile in the switcher. To change what the companion calls themself, edit **Identity**. You can archive an inactive companion and restore it later. To delete an extra companion, archive it first, then type its profile name to confirm. The original companion stays protected from deletion. [Settings > Data](/docs/guides/memory#backups-export-and-import) manages resets and backups separately.
+
+If you still have a very old save with multiple personas, Utsuwa keeps the old database and makes a separate copy for each persona. The active persona keeps your shared files and connections. The others start without those files or connections. If the conversion runs out of space, free up disk space and choose **Try again**.
 
 If Utsuwa cannot open a save, it pauses saving and offers recovery options. Try opening it again, open a healthy companion, or restore a backup as a separate copy. Keep the original files while you check the copy. Older desktop versions only know about the original companion. Avoid resetting it in an older version.
 

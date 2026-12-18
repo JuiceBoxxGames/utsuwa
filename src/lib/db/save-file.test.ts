@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { createDefaultCharacterState } from '../engine/character-defaults.ts';
-import { validateSaveFile } from './save-file.ts';
+import { saveFileChoices, validateSaveFile } from './save-file.ts';
 
 const stamp = '2026-12-01T12:30:45.000Z';
 function fixture() {
@@ -67,4 +67,54 @@ test('legacy saves can have a persona or an old state, including sessions withou
 	assert.equal(check({ personas: [], characterStates: [] }), null);
 	assert.equal(check({ personas: [null] }), null);
 	assert.equal(check({ characterStates: [{}] }), null);
+});
+
+function multiPersona() {
+	return {
+		version: '1.0', exportedAt: stamp,
+		data: {
+			personas: [{ id: 'blue', name: 'Same name' }, { id: 'red', name: 'Same name' }],
+			characterStates: [{ personaId: 'red', affection: 34 }, { personaId: 'blue', affection: 67 }],
+			facts: [{ content: 'Private', category: 'user', createdAt: stamp, personaId: 'red' }],
+			sessions: [{ personaId: 'blue', id: 4, startedAt: stamp }],
+			conversationTurns: [{ content: 'Hello', role: 'user', createdAt: stamp, sessionId: 4 }],
+			completedEvents: [{ personaId: 'blue', eventId: 'first', completedAt: stamp }]
+		}
+	};
+}
+
+test('the legacy picker matches cards, sessions and memories by ID, independent of names and order', () => {
+	const value = multiPersona();
+	const [blue, red] = saveFileChoices(value);
+	assert.ok('characterStates' in blue.data && 'characterStates' in red.data);
+	assert.equal(blue.data.characterStates?.[0].affection, 67);
+	assert.equal(red.data.characterStates?.[0].affection, 34);
+	assert.equal(blue.data.facts.length, 0);
+	assert.equal(red.data.facts[0].content, 'Private');
+	assert.equal(blue.data.conversationTurns[0].sessionId, blue.data.sessions[0].id);
+	assert.equal(red.data.conversationTurns.length, 0);
+	assert.equal(blue.data.completedEvents.length, 1);
+	assert.equal(red.data.completedEvents.length, 0);
+	assert.deepEqual(saveFileChoices(blue), [blue]);
+	assert.deepEqual(saveFileChoices(red), [red]);
+	assert.equal(value.data.facts[0].personaId, 'red');
+});
+
+test('a multi-persona JSON import refuses ambiguous or contradictory ownership', () => {
+	const file = multiPersona();
+	const data = file.data;
+	for (const invalid of [
+		{ personas: [{ name: 'Blue' }, { name: 'Red' }] },
+		{ personas: [data.personas[0], data.personas[0]] },
+		{ characterStates: [...data.characterStates, data.characterStates[0]] },
+		{ facts: [{ ...data.facts[0], personaId: undefined }] },
+		{ facts: [{ ...data.facts[0], personaId: 'unknown' }] },
+		{ conversationTurns: [{ ...data.conversationTurns[0], personaId: 'red' }] },
+		{ sessions: [] },
+		{ characterStates: [{ personaId: 'red', affection: 5, name: { malformed: true } }] }
+	]) {
+		assert.deepEqual(saveFileChoices({ ...file, data: { ...data, ...invalid } }), []);
+	}
+	assert.equal(saveFileChoices(fixture()).length, 1);
+	assert.equal(saveFileChoices({ ...file, data: { ...fixture().data, personas: [{ name: 'Solo' }] } }).length, 1);
 });

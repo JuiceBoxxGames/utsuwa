@@ -1244,5 +1244,7 @@
 	"app_profile_settings_unsaved": "一部の設定を保存できませんでした。このウィンドウを開いたまま、切り替える前に再試行してください。",
 	"app_profile_setup_chat": "チャットを設定",
 	"app_set_anim_unavailable": "「{names}」を開けませんでした。設定は保存されています。アプリを再起動してください。",
-	"app_set_anim_remove_failed": "アニメーションを削除できませんでした。もう一度お試しください。"
+	"app_set_anim_remove_failed": "アニメーションを削除できませんでした。もう一度お試しください。",
+	"app_profile_old_persona": "復元するコンパニオン",
+	"app_profile_conversion_retry": "以前のデータを分けられませんでした。元のデータは変更されていません。空き容量を確認し、もう一度お試しください。"
 }

@@ -1,11 +1,13 @@
 import Dexie from 'dexie';
 import { CURRENT_SCHEMA } from '../db/schema';
-import { DIRECTORY_DB, DIRECTORY_SIGNAL, PROFILE_PREFIX, storageFor } from '../db/storage-inventory';
+import { CONVERTED_DB, DIRECTORY_DB, DIRECTORY_SIGNAL, PROFILE_PREFIX, storageFor } from '../db/storage-inventory';
 import { availableName, confirmedCatalog, isProfileId, ORIGINAL, parseCatalog, type Catalog, type Profile } from './catalog';
 
 const directory = new Dexie(DIRECTORY_DB);
 directory.version(1).stores({ records: '' });
 const records = directory.table<Catalog, string>('records');
+type Conversion = { catalog: Catalog; backup: string };
+const conversions = directory.table<Conversion, string>('records');
 const readRows = () => records.bulkGet(['active', 'mirror', 'changing']);
 
 // Never use a missing or malformed row to initialize a replacement companion.
@@ -15,9 +17,10 @@ export async function readDirectory(): Promise<Catalog | null> {
 	const [current, mirror, changing] = await readRows();
 	if (changing !== undefined) throw new Error('Interrupted data change');
 	if (current === undefined && mirror === undefined) {
+		if (await conversions.get('converting')) return null;
 		if (localStorage.getItem(DIRECTORY_SIGNAL) !== null ||
 			Object.keys(localStorage).some(key => key.startsWith(PROFILE_PREFIX)) ||
-			(indexedDB.databases && (await indexedDB.databases()).some(d => d.name?.startsWith(PROFILE_PREFIX)))) {
+			(indexedDB.databases && (await indexedDB.databases()).some(d => d.name === CONVERTED_DB || d.name?.startsWith(PROFILE_PREFIX)))) {
 			throw new Error('Missing companion directory');
 		}
 		return null;
@@ -59,8 +62,8 @@ export async function commitDirectory(expectedRevision: number, next: Catalog, f
 
 // Dynamic mode opens existing databases without creating or upgrading them.
 // This runs before importing any module with startup writes.
-export async function inspectProfile(id: string, initial = false) {
-	const names = storageFor(id);
+export async function inspectProfile(id: string, initial = false, converted = false) {
+	const names = storageFor(id, '', converted);
 	const db = new Dexie(names.indexedDb);
 	try {
 		await db.open();
@@ -71,15 +74,7 @@ export async function inspectProfile(id: string, initial = false) {
 			if (!db.tables.some(table => table.name === name)) throw new Error('Missing companion data');
 		}
 		if (initial && db.verno === 1) {
-			// The old v1 -> v2 migration removes extra personas. Snapshot
-			// the untouched layout before allowing that upgrade to run.
-			const { makeBackup } = await import('./backup');
-			const { m } = await import('$lib/paraglide/messages');
-			await makeBackup(db, { id, name: m.app_profile_original() });
-			db.close();
-			const { UtsuwaDatabase } = await import('../db/database');
-			const upgraded = new UtsuwaDatabase(names);
-			try { await upgraded.open(); } finally { upgraded.close(); }
+			await convertOriginal(db);
 			return '';
 		}
 		const rows = await db.table('characterStates').limit(2).toArray();
@@ -119,26 +114,78 @@ function validateSettings(id: string) {
 	}
 }
 
-export async function inspectOriginal() {
-	validateSettings(ORIGINAL);
-	const name = storageFor(ORIGINAL).indexedDb;
-	if (!await Dexie.exists(name)) return;
-	const inspect = () => inspectProfile(ORIGINAL, true);
+// Keep the released v1 database untouched. Publish all its personas together
+// only after the independently stored rows match the encrypted snapshot.
+async function convertOriginal(source: Dexie) {
+	const { makeBackup, convertLegacy } = await import('./backup');
+	let plan = await conversions.get('converting');
+	if (!plan) {
+		if (await Dexie.exists(CONVERTED_DB)) throw new Error('Existing conversion without a directory');
+		const { m } = await import('$lib/paraglide/messages');
+		const snapshot = await makeBackup(source, { id: ORIGINAL, name: m.app_profile_original() });
+		const profiles: Profile[] = [];
+		for (const member of snapshot.personas ?? []) {
+			const id = profiles.length ? crypto.randomUUID() : ORIGINAL;
+			profiles.push({ id, name: availableName(member.name, profiles) });
+		}
+		const catalog = parseCatalog({
+			version: 1, revision: 1, active: ORIGINAL, activation: crypto.randomUUID(), converted: true, profiles
+		});
+		plan = await directory.transaction('rw', records, async () => {
+			if ((await readRows()).some(row => row !== undefined)) throw new Error('Directory already changed');
+			const existing = await conversions.get('converting');
+			if (existing) return existing;
+			const started = { catalog, backup: snapshot.id };
+			await conversions.add(started, 'converting');
+			return started;
+		});
+	}
+
+	const next = parseCatalog(plan.catalog);
+	if (!next.converted || next.active !== ORIGINAL || next.revision !== 1) throw new Error('Invalid conversion');
+	await convertLegacy(plan.backup, next.profiles);
+	for (const profile of next.profiles) await inspectProfile(profile.id, false, true);
+	await directory.transaction('rw', records, async () => {
+		const pending = await conversions.get('converting');
+		if (!pending && (await records.get('active'))?.activation === next.activation) return;
+		if (pending?.catalog.activation !== next.activation) throw new Error('Conversion changed');
+		await assertCurrent(0, next);
+		await records.bulkPut([next, next], ['active', 'mirror']);
+		await conversions.delete('converting');
+	});
+	try { localStorage.setItem(DIRECTORY_SIGNAL, '1'); } catch { /* directory already committed */ }
+}
+
+export async function inspectOriginal(): Promise<Catalog | null> {
+	const inspect = async () => {
+		const catalog = await readDirectory();
+		if (catalog) return catalog;
+		validateSettings(ORIGINAL);
+		if (await Dexie.exists(storageFor(ORIGINAL).indexedDb)) await inspectProfile(ORIGINAL, true);
+		if (await conversionPending()) throw new Error('Incomplete conversion');
+		return (await records.get('active')) ? readDirectory() : null;
+	};
 	// The main window and overlay can start on the same frame.
-	if (navigator.locks) await navigator.locks.request(DIRECTORY_DB + '.upgrade', inspect);
-	else await inspect();
+	return navigator.locks ? navigator.locks.request(DIRECTORY_DB + '.upgrade', inspect) : inspect();
 }
 
 export async function validateDestination(catalog: Catalog) {
 	const profile = catalog.profiles.find(p => p.id === catalog.active);
 	if (!profile || profile.archived) throw new Error('Unavailable companion');
-	await inspectProfile(profile.id);
+	await inspectProfile(profile.id, false, catalog.converted);
 	validateSettings(profile.id);
 }
 
 // Keep unreadable stores discoverable. When the two valid copies disagree,
 // preserve both lists and ask which healthy save to open.
+export async function conversionPending() {
+	return !!await conversions.get('converting');
+}
+
 export async function recoveryOptions(originalName: string) {
+	// A retry must finish the same conversion. A partial copy cannot become
+	// active through the recovery picker.
+	if (await conversions.get('converting')) throw new Error('Incomplete conversion');
 	const raw = await readRows();
 	const copies: Catalog[] = [];
 	for (const row of raw.slice(0, 2)) {
@@ -171,18 +218,19 @@ export async function recoveryOptions(originalName: string) {
 			}
 		}
 	}
+	const converted = copies.some(copy => copy.converted) || (!copies.length && await Dexie.exists(CONVERTED_DB));
 	const available: Profile[] = [];
 	for (const profile of profiles) {
 		if (profile.archived) continue;
 		try {
-			const name = await inspectProfile(profile.id);
+			const name = await inspectProfile(profile.id, false, converted);
 			if (!copies.length) profile.name = availableName(name, profiles.filter(p => p.id !== profile.id));
 			validateSettings(profile.id);
 			available.push(profile);
 		} catch { /* never remove an unreadable store */ }
 	}
 	const revision = Math.max(0, ...copies.map(c => c.revision));
-	return { profiles, available, revision, fingerprint: JSON.stringify(raw) };
+	return { profiles, available, revision, converted, fingerprint: JSON.stringify(raw) };
 }
 
 export async function confirmRecovery(
@@ -193,12 +241,12 @@ export async function confirmRecovery(
 	if (!profiles.some(p => p.id === profile.id)) profiles.push(profile);
 	const next = parseCatalog({
 		version: 1, active: profile.id, activation: crypto.randomUUID(),
-		revision: options.revision + 1, profiles
+		revision: options.revision + 1, profiles, converted: options.converted || undefined
 	});
 	await validateDestination(next);
 	await directory.transaction('rw', records, async () => {
 		const raw = await readRows();
-		if (JSON.stringify(raw) !== options.fingerprint) throw new Error('Recovery already in progress');
+		if (await conversions.get('converting') || JSON.stringify(raw) !== options.fingerprint) throw new Error('Recovery already in progress');
 		for (const [index, row] of raw.entries()) {
 			if (row !== undefined) await records.put(row, 'before-recovery-' + next.activation + '-' + index);
 		}

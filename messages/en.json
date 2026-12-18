@@ -1251,5 +1251,7 @@
 	"app_profile_settings_unsaved": "Some settings haven't saved. Keep this window open and retry before switching.",
 	"app_profile_setup_chat": "Set up chat",
 	"app_set_anim_unavailable": "Couldn't open {names}. Their settings are still saved. Try reopening the app.",
-	"app_set_anim_remove_failed": "Couldn't delete this animation. Try again."
+	"app_set_anim_remove_failed": "Couldn't delete this animation. Try again.",
+	"app_profile_old_persona": "Companion to restore",
+	"app_profile_conversion_retry": "Utsuwa couldn't finish separating an older save. The original is unchanged. Check the available space and try again."
 }

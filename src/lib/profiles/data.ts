@@ -16,7 +16,7 @@ export type NewProfile = {
 	avatar: string;
 	mode: AppMode;
 	provider?: { id: string; apiKey?: string; baseUrl?: string };
-} | { name: string; backup: string } | { name: string; save: SaveFile | LegacySaveFile };
+} | { name: string; backup: string; member?: number } | { name: string; save: SaveFile | LegacySaveFile };
 
 export async function discardProfile(id: string) {
 	if (id === ORIGINAL) throw new Error('Protected original save');
@@ -41,7 +41,7 @@ export async function stageProfile(draft: NewProfile): Promise<Profile> {
 	const destination = new UtsuwaDatabase(names);
 	try {
 		if ('backup' in draft) {
-			await restoreBackup(draft.backup, destination, id);
+			await restoreBackup(draft.backup, destination, id, draft.member);
 			await pauseRestoredActions(destination, id);
 		} else if ('save' in draft) {
 			const { importSave } = await import('$lib/db/export');

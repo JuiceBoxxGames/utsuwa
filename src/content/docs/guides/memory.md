@@ -89,6 +89,8 @@ JSON leaves out credentials, settings, reminders, photos, avatars, wardrobe file
 
 Choose **Import Save** and check the preview. Desktop offers **Import as a new companion** by default. **Merge** keeps the current character and skips duplicate records. **Replace** replaces the character and history. On desktop it also clears that companion's reminders. Before a desktop merge or replacement, type the profile name and wait for Utsuwa to verify a local backup.
 
+If an older save contains several companions, use **Companion to restore** to choose one. Check the name and message count in the JSON preview. Import the same file again to choose another companion. Utsuwa refuses a file if it cannot tell which companion owns a record.
+
 ### Desktop local backups
 
 Use **Back up** to save the active companion with settings, saved connections, reminders and files. Utsuwa also makes a backup before creating the first extra companion and before a reset. Large photo collections and VRMs need extra disk space. If Utsuwa cannot verify the backup, it stops the change.

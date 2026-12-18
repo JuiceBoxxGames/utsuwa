@@ -503,3 +503,57 @@ test('a large recovery index spans multiple verified parts and rejects a missing
 	});
 	expect(result).toEqual({ parts: 2, intact: true, unreadable: true, visible: 0 });
 });
+
+test('a legacy JSON picker imports only the selected card, matching state and linked conversation', async ({ page }) => {
+	await install(page);
+	const original = await readSave(page);
+	await page.goto('/app/settings/data');
+	await waitForHydration(page, false);
+	const stamp = '2022-06-08T09:10:00Z';
+	const legacy = {
+		version: '1.0', exportedAt: stamp,
+		data: {
+			personas: [
+				{ id: 'day', name: 'Day', systemPrompt: 'Day prompt' },
+				{ id: 'night', name: 'Night', systemPrompt: 'Night prompt' }
+			],
+			characterStates: [{ personaId: 'night', affection: 41 }, { personaId: 'day', affection: 68 }],
+			facts: [{ personaId: 'day', createdAt: stamp, content: 'Day fact', category: 'user' }],
+			sessions: [{ id: 718, personaId: 'night', startedAt: stamp }],
+			conversationTurns: [
+				{ personaId: 'day', role: 'user', content: 'Day only', createdAt: stamp },
+				{ sessionId: 718, role: 'assistant', content: 'Night only', createdAt: stamp }
+			],
+			completedEvents: [{ personaId: 'night', eventId: 'night-event', completedAt: stamp }]
+		}
+	};
+
+	await openImport(page, { ...legacy, data: { ...legacy.data, sessions: [] } });
+	await expect(page.getByText('Invalid save file format')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
+	await openImport(page, legacy);
+	await expect(page.locator('.preview-details')).toContainText('Day');
+	await page.locator('input[value="replace"]').check();
+	await page.locator('.target-name input').fill('Tsuki');
+	const submit = page.getByRole('button', { name: 'Import', exact: true });
+	await expect(submit).toBeEnabled();
+	await page.getByLabel('Companion to restore').click();
+	await page.getByRole('option', { name: /Night/ }).click();
+	await expect(submit).toBeDisabled();
+	await expect(page.locator('.preview-details')).toContainText('Night');
+	await page.locator('input[value="new"]').check();
+	await submit.click();
+	await expect(page.getByRole('button', { name: 'Back up Night' })).toBeVisible({ timeout: 25000 });
+	const result = await readSave(page);
+	expect(result.character).toMatchObject([{ name: 'Night', systemPrompt: 'Night prompt', affection: 41 }]);
+	expect(result.facts).toHaveLength(0);
+	expect(result.sessions).toHaveLength(1);
+	expect(result.turns).toMatchObject([{ sessionId: result.sessions[0].id, content: 'Night only' }]);
+	expect(result.events).toMatchObject([{ eventId: 'night-event' }]);
+	expect(result.settings).toEqual({});
+	expect(result.mcp).toBeNull();
+	await page.goto('/app/settings/persona');
+	await page.getByRole('button', { name: 'Switch to Tsuki', exact: true }).click();
+	await ready(page, 'Tsuki');
+	expect(await readSave(page)).toEqual(original);
+});

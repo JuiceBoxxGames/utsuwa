@@ -18,6 +18,7 @@ export interface Catalog {
 	active: string;
 	activation: string;
 	discardDraft?: true;
+	converted?: true;
 	profiles: Profile[];
 }
 
@@ -42,6 +43,7 @@ export const sameName = (a: string, b: string) =>
 export function parseCatalog(value: unknown): Catalog {
 	const c = value as Catalog;
 	if (c?.version !== 1 || !Number.isSafeInteger(c.revision) || c.revision < 0 ||
+		(c.converted !== undefined && c.converted !== true) ||
 		!Array.isArray(c.profiles) || (c.activation === '' ? c.profiles.length !== 1 :
 			!isProfileId(c.activation) || c.activation === ORIGINAL)) throw new Error('Invalid directory');
 	const ids = new Set<string>();

@@ -11,7 +11,9 @@ The desktop client resolves the active ID in [the startup hook](../src/hooks.cli
 | Window and companion | Unsent text, plus up to 20 visible turn IDs to restore the chat panel on a switch |
 | Activation | Live requests, approvals, microphone capture, audio, selected look, cooldown and window messages |
 
-The original ID points to the released databases and keys. Additional profiles use UUIDs. Names are labels. Renaming leaves the storage location and persona alone. Never derive a path from a label. Older versions clear keys starting with `utsuwa-`, so additional profiles and the directory use dot prefixes.
+The original ID points to the released databases and keys for saves on schema 2 or later. Additional profiles use UUIDs. Names are labels. Renaming leaves the storage location and persona alone. Never derive a path from a label. Older versions clear keys starting with `utsuwa-`, so additional profiles and the directory use dot prefixes.
+
+Schema 1 had several personas in one database. On desktop the first launch saves an encrypted copy and keeps the old database and persona cards intact. It matches histories by persona ID and prepares one database per persona. The previously active persona keeps the old connections and media. If the active ID is missing, the old default persona takes priority. Each additional persona starts without connections or media. A pending conversion records the backup and the destination IDs. Retry reads back any completed pages, checks them against the backup and writes missing pages. The directory exposes all converted profiles in one transaction after verification.
 
 A new companion starts without connections. Explicit provider reuse copies one provider ID, key and endpoint. The model, generation settings, voice, conversation, MCP credentials and approvals stay separate. Any user of the same desktop account can open any of these profiles.
 
@@ -26,13 +28,13 @@ The directory has two copies in a single IndexedDB database. They protect agains
 
 ### Local backups
 
-The [desktop commands](../src-tauri/src/recovery.rs) store encrypted files in `profile-recovery` under the app's local data directory. Each part uses AES-256-GCM with a fresh nonce, the backup ID and the part number. The application reads each part back before publishing the directory by rename. An incomplete staging directory ends in `.pending` and stays out of the backup list. The first switch out of the original profile, manual backup, merge, replacement and reset all use the same format. The pre-v2 database upgrade also saves the unmodified legacy data before consolidating persona records.
+The [desktop commands](../src-tauri/src/recovery.rs) store encrypted files in `profile-recovery` under the app's local data directory. Each part uses AES-256-GCM with a fresh nonce, the backup ID and the part number. The application reads each part back before publishing the directory by rename. An incomplete staging directory ends in `.pending` and stays out of the backup list. The first switch out of the original profile, manual backup, merge, replacement and reset all use the same format. When a backup contains multiple old personas, the restore picker opens one at a time.
 
 Recovery files include credentials. Keep the whole recovery directory and its `device.key` together. The key lives under the same OS account. Someone with access to both can decrypt copies. Never commit a real save, recovery directory, key or trace from a user's app.
 
 Restoration verifies records and file contents in a new profile before changing its permissions. The copy disables MCP servers, requires approval for tools and pauses unexecuted reminders. Review restored reminders in Settings > Data. The source keeps its own settings. Deleting a companion leaves the recovery copies until the user deletes them separately.
 
-JSON exports are portable and readable. They omit credentials, settings, files and reminders. A user restoring on another device needs the original media files and fresh connections.
+JSON exports are portable and readable. They omit credentials, settings, files and reminders. A user restoring on another device needs the original media files and fresh connections. For multi-persona JSON, the preview selects one card. It uses persona IDs and linked session IDs to match records. Ambiguous files fail validation before any changes.
 
 ## Running the checks
 
@@ -46,7 +48,8 @@ pnpm test:browser
 WORKERS_CI=1 pnpm build
 cargo fmt --manifest-path src-tauri/Cargo.toml -- --check
 cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
-cargo clippy --locked --manifest-path src-tauri/Cargo.toml --lib -- -D warnings
+cargo check --locked --manifest-path src-tauri/Cargo.toml --all-targets
+cargo clippy --locked --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings
 ```
 
 The [branch workflow](../.github/workflows/desktop-profiles.yml) runs these native scenarios on macOS, Windows and Linux. To reproduce locally on macOS, run the following from the repository root. Use `linux` or `windows` for the platform variable on those systems. Linux needs a display or `xvfb-run -a`.
@@ -55,6 +58,7 @@ The [branch workflow](../.github/workflows/desktop-profiles.yml) runs these nati
 export TAURI_ENV_PLATFORM=macos
 pnpm build
 cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol
+UTSUWA_TEST_PERSONAS=1 cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol
 
 previous=$(mktemp -d)
 git archive d37d8928acea6252d5acae1ee1e2094a8fa694ce | tar -x -C "$previous"
@@ -62,6 +66,6 @@ git archive d37d8928acea6252d5acae1ee1e2094a8fa694ce | tar -x -C "$previous"
 UTSUWA_TEST_RELEASE="$previous/build" cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol
 ```
 
-The first run opens two native WebViews with a synthetic populated save. It adds a wardrobe file, switches both windows, starts a switch from the overlay and checks that a reset requires the correct name. It compares the original records and file hashes after resetting the second companion. It also restores each backup and checks permissions and paused reminders. The second run edits the fixture with the released v0.23.1 frontend, upgrades, creates another companion, reopens the old frontend, uses its global reset and upgrades again. It compares saved records and file hashes. Only the test executable serves the old frontend. It uses today's Tauri host and does not install or run an older OS package.
+The first run opens two native WebViews with a synthetic populated save. It adds a wardrobe file, switches both windows, starts a switch from the overlay and checks that a reset requires the correct name. It compares the original records and file hashes after resetting the second companion. It also restores each backup and checks permissions and paused reminders. The second run opens an old schema 1 save with two distinct histories and checks both windows after switching. The third run edits the fixture with the released v0.23.1 frontend, upgrades, creates another companion, reopens the old frontend, uses its global reset and upgrades again. It compares saved records and file hashes. Only the test executable serves the old frontend. It uses today's Tauri host and does not install or run an older OS package.
 
 An old desktop build sees the original companion. Its reset can erase that original. Before downgrading, preserve the recovery directory and export any companions you need to transfer. Test a rollback only with disposable data.

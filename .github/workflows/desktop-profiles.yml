@@ -73,4 +73,5 @@ jobs:
             args=(xvfb-run -a "${args[@]}")
           fi
           "${args[@]}"
+          UTSUWA_TEST_PERSONAS=1 "${args[@]}"
           UTSUWA_TEST_RELEASE=.e2e-tmp/previous/build "${args[@]}"

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import LegacySelector from './LegacySelector.svelte';
 	import RestoredReminders from './RestoredReminders.svelte';
 	import { Dialog } from 'bits-ui';
 	import { m } from '$lib/paraglide/messages';
@@ -10,6 +11,7 @@
 	import { availableName } from './catalog';
 	import { profileError, profileManager } from './manager.svelte';
 
+	const selections = $state<Record<string, number>>({});
 	let copies = $state.raw<Snapshot[]>([]);
 	let deleting = $state.raw<Snapshot>();
 	let unreadable = $state(false);
@@ -52,15 +54,19 @@
 	{#if unreadable}<p role="alert">{m.app_profile_backup_damaged()}</p>{/if}
 	{#if ready && !copies.length && !unreadable}<p class="setting-desc">{m.app_profile_empty_backups()}</p>{/if}
 	{#each copies as copy (copy.id)}
+		{@const member = selections[copy.id] ?? 0}
 		<div class="setting-row">
 			<div class="setting-info">
 				<bdi class="setting-label">{copy.profile.name}</bdi>
+				{#if copy.personas}
+					<LegacySelector names={copy.personas.map(p => p.name)} bind:value={selections[copy.id]} />
+				{/if}
 				<span class="setting-desc">{new Date(copy.createdAt).toLocaleString()} · {(copy.bytes / 1048576).toFixed(1)} MB</span>
 			</div>
 			<div class="buttons">
 				<Button variant="secondary" onclick={() => run(() => profileManager.create({
-					name: availableName(m.app_profile_copy({ name: copy.profile.name }), profileManager.profiles),
-					backup: copy.id
+					name: availableName(m.app_profile_copy({ name: copy.personas?.[member]?.name ?? copy.profile.name }), profileManager.profiles),
+					backup: copy.id, member
 				}))}>{m.app_profile_restoring()}</Button>
 				<Button variant="ghost" class="btn-icon" aria-label={m.app_profile_delete_backup()} onclick={() => deleting = copy}>
 					<Icon name="trash" size={15}/>

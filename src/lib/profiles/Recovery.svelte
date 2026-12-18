@@ -1,15 +1,18 @@
 <script lang="ts">
 	import '../../app.css';
+	import LegacySelector from './LegacySelector.svelte';
 	import { onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
 	import { DIRECTORY_SIGNAL } from '$lib/db/storage-inventory';
 	import { listBackups, type Snapshot } from './backup';
-	import { confirmRecovery, recoveryOptions } from './directory';
+	import { confirmRecovery, conversionPending, recoveryOptions } from './directory';
 	import { discardProfile, stageProfile } from './data';
 	import { availableName, type Profile } from './catalog';
 
+	const selections = $state<Record<string, number>>({});
 	let options = $state.raw<Awaited<ReturnType<typeof recoveryOptions>>>();
 	let backups = $state.raw<Snapshot[]>([]);
+	let interrupted = $state(false);
 	let failed = $state(false);
 	let busy = $state(false);
 	let ready = $state(false);
@@ -24,7 +27,10 @@
 			const result = await listBackups();
 			backups = result.backups;
 			failed = result.unreadable;
-		}).catch(() => { failed = true; }).finally(() => { ready = true; });
+		}).catch(async () => {
+			interrupted = await conversionPending().catch(() => false);
+			failed = !interrupted;
+		}).finally(() => { ready = true; });
 		return () => window.removeEventListener('storage', updated);
 	});
 
@@ -40,9 +46,10 @@
 				});
 				await confirmRecovery(options, staged);
 			} else if ('entries' in item) {
+				const member = selections[item.id] ?? 0;
 				staged = await stageProfile({
-					name: availableName(m.app_profile_copy({ name: item.profile.name }), options.profiles),
-					backup: item.id
+					name: availableName(m.app_profile_copy({ name: item.personas?.[member]?.name ?? item.profile.name }), options.profiles),
+					backup: item.id, member
 				});
 				await confirmRecovery(options, staged);
 			} else {
@@ -61,7 +68,7 @@
 <main class="app">
 	<section>
 		<h1>{m.app_profile_recovery()}</h1>
-		<p>{m.app_profile_recovery_desc()}</p>
+		<p>{interrupted ? m.app_profile_conversion_retry() : m.app_profile_recovery_desc()}</p>
 		{#if failed}<p role="alert">{m.app_profile_backup_damaged()}</p>{/if}
 		<button class="btn btn-primary" disabled={busy} onclick={() => location.reload()}>{m.app_profile_retry()}</button>
 		{#each options?.available ?? [] as profile}
@@ -73,6 +80,9 @@
 		{/if}
 		{#each backups as backup}
 			<p>{backup.profile.name} · {new Date(backup.createdAt).toLocaleString()}</p>
+			{#if backup.personas}
+				<LegacySelector names={backup.personas.map(p => p.name)} bind:value={selections[backup.id]} />
+			{/if}
 			<button class="btn btn-secondary" disabled={busy} onclick={() => recover(backup)}>{m.app_profile_restoring()}</button>
 		{/each}
 	</section>

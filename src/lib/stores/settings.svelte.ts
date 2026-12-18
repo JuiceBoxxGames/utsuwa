@@ -92,7 +92,7 @@ function createSettingsStore() {
 					providerConfigs,
 					addedProviders,
 					// Retain the original format for older releases.
-					hotkeys: STORAGE_INVENTORY.indexedDb === storageFor(ORIGINAL).indexedDb ? hotkeys : undefined
+					hotkeys: STORAGE_INVENTORY.localStorage.settings === storageFor(ORIGINAL).localStorage.settings ? hotkeys : undefined
 				})
 			);
 		}

@@ -4,14 +4,18 @@ import { waitForHydration } from './helpers';
 
 const fixture = readFileSync('tests/desktop/legacy-save.js', 'utf8');
 
-export async function install(page: Page, paired = false, schema = 6) {
+export async function seed(page: Page, paired = false, schema = 6) {
 	await page.context().addInitScript(value => {
 		Object.assign(window, { __utsuwaE2eProfiles: value, __utsuwaE2eNoAvatar: true });
 	}, paired ? 'pair' : 'solo');
 	await page.context().route(/huggingface\.co|cdn-lfs|cdn\.jsdelivr\.net|example\.invalid/, route => route.abort());
 	await page.goto('/robots.txt');
 	const privateWebKit = page.context().browser()?.browserType().name() === 'webkit';
-	const bytes = await page.evaluate('(' + fixture + ')(' + privateWebKit + ', "Tsuki", ' + schema + ')');
+	return page.evaluate('(' + fixture + ')(' + privateWebKit + ', "Tsuki", ' + schema + ')');
+}
+
+export async function install(page: Page, paired = false, schema = 6) {
+	const bytes = await seed(page, paired, schema);
 	await page.goto('/app/settings/persona');
 	await waitForHydration(page, false);
 	await expect(page.getByRole('button', { name: 'Add companion' })).toBeVisible();

@@ -8,11 +8,10 @@ export async function init() {
 	if (!profilesEnabled) return;
 	try {
 		const { readDirectory, validateDestination, inspectOriginal } = await import('$lib/profiles/directory');
-		const catalog = await readDirectory();
+		const catalog = await readDirectory() ?? await inspectOriginal();
 		if (catalog) await validateDestination(catalog);
-		else await inspectOriginal();
 		profileSession.catalog = catalog;
-		bindStorage(catalog?.active ?? ORIGINAL, catalog?.activation ?? '');
+		bindStorage(catalog?.active ?? ORIGINAL, catalog?.activation ?? '', catalog?.converted);
 	} catch {
 		// Parse errors can contain a fragment of the saved connection.
 		console.error('Could not open companion data');

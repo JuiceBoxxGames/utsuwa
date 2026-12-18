@@ -1,9 +1,9 @@
 import localforage from 'localforage';
 import Dexie from 'dexie';
-import { LEGACY_STORES } from '$lib/db/schema';
+import { legacyCharacter, legacyPersonas, owner, type LegacyPersona } from './legacy';
 import { blobKey, lookFiles } from '$lib/services/storage/looks';
 import type { UtsuwaDatabase } from '$lib/db';
-import { listProfileTargets, storageFor, type Inventory } from '$lib/db/storage-inventory';
+import { CONVERTED_DB, listProfileTargets, storageFor, type Inventory } from '$lib/db/storage-inventory';
 import { backupIO, type BackupIO } from './backup-io';
 import { encodeRecord, decodeRecord } from './codec';
 import { isProfileId, ORIGINAL, type Profile } from './catalog';
@@ -20,6 +20,7 @@ export interface Snapshot {
 	id: string;
 	version: 1;
 	legacy?: true;
+	personas?: LegacyPersona[];
 	createdAt: number;
 	profile: Profile;
 	entries: Entry[];
@@ -55,7 +56,28 @@ async function manifest(io: BackupIO, id: string): Promise<Snapshot> {
 		(!snapshot.legacy && !snapshot.entries.some(e => e.kind === 'table' && e.table === 'characterStates'))) {
 		throw new Error('Invalid recovery copy');
 	}
+	if (snapshot.legacy && !snapshot.personas) {
+		// Early development copies contain only the raw tables and cards.
+		const names = storageFor(snapshot.profile.id).localStorage;
+		const owners = new Map<string, string>();
+		let settings = new Map<string, string>();
+		for (const entry of snapshot.entries) {
+			if (entry.kind === 'table') collectOwners(owners, entry.table, await readRange(io, id, entry.range) as Row[]);
+			if (entry.kind === 'settings') settings = new Map(await readRange(io, id, entry.range) as [string, string][]);
+		}
+		snapshot.personas = legacyPersonas(owners, settings.get(names.legacyPersonaCards) ?? null,
+			settings.get(names.legacyPersonaActiveId) ?? null);
+	}
 	return snapshot;
+}
+
+type Row = Record<string, unknown>;
+function collectOwners(owners: Map<string, string>, table: string, rows: Row[]) {
+	for (const row of rows) {
+		const id = owner(row);
+		if (!owners.has(id)) owners.set(id, '');
+		if (table === 'characterStates' && typeof row.name === 'string') owners.set(id, row.name);
+	}
 }
 
 export async function listBackups() {
@@ -72,7 +94,7 @@ export async function removeBackup(id: string) {
 // Call only after both windows have flushed and paused. Photos and VRMs are
 // transferred one chunk at a time. The manifest is the last part published.
 export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot> {
-	const source = storageFor(profile.id);
+	const source = storageFor(profile.id, '', db.name === CONVERTED_DB);
 	await db.open();
 	const legacy = db.verno === 1;
 	if (db.name !== source.indexedDb || (!legacy && await db.table('characterStates').count() !== 1)) {
@@ -81,6 +103,7 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 	const id = crypto.randomUUID();
 	const io = await backupIO();
 	const entries: Entry[] = [];
+	const owners = new Map<string, string>();
 	let next = 1;
 	let total = 0;
 	async function writePart(index: number, bytes: Uint8Array) {
@@ -104,6 +127,7 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 				const page = lastId === undefined ? table.orderBy(':id') : table.where(':id').above(lastId);
 				const rows = await page.limit(256).toArray();
 				if (!rows.length) break;
+				if (legacy) collectOwners(owners, table.name, rows);
 				entries.push({ kind: 'table', table: table.name, range: await write(rows) });
 				lastId = rows[rows.length - 1].id;
 				if (rows.length < 256) break;
@@ -133,6 +157,9 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 			.map(key => [key, localStorage.getItem(key)]);
 		entries.push({ kind: 'settings', range: await write(settings) });
 		const snapshot: Snapshot = { id, version: 1, legacy: legacy || undefined, createdAt: Date.now(), profile, entries, bytes: total };
+		if (legacy) snapshot.personas = legacyPersonas(owners,
+			localStorage.getItem(source.localStorage.legacyPersonaCards),
+			localStorage.getItem(source.localStorage.legacyPersonaActiveId));
 		// A large photo library can push the manifest itself over the IPC
 		// limit. Keep the single-part format for smaller recovery copies.
 		const encoded = encodeRecord(snapshot);
@@ -159,37 +186,72 @@ function translateKey(key: string, from: Inventory, to: Inventory): string {
 
 // A restore always goes to a freshly allocated profile. Read it back before
 // the coordinator can expose it in the directory or make it active.
-export async function restoreBackup(id: string, db: UtsuwaDatabase, destination: string) {
+export async function restoreBackup(id: string, db: UtsuwaDatabase, destination: string, member = 0) {
 	const to = storageFor(destination);
 	if (destination === ORIGINAL || db.name !== to.indexedDb || await Dexie.exists(db.name)) {
 		throw new Error('Restore needs an unused profile');
 	}
 	const io = await backupIO();
 	const snapshot = await manifest(io, id);
-	if (snapshot.legacy) {
-		const legacy = new Dexie(db.name);
-		legacy.version(1).stores(LEGACY_STORES);
-		try {
-			await restoreEntries(legacy, io, snapshot, to);
-		} finally {
-			legacy.close();
-		}
-		// Upgrade only the fresh copy. The encrypted file retains every
-		// pre-migration persona, including those the old app did not select.
-		await db.open();
-	} else await restoreEntries(db, io, snapshot, to);
+	await restoreEntries(db, io, snapshot, to, member);
 }
 
-async function restoreEntries(db: Dexie, io: BackupIO, snapshot: Snapshot, to: Inventory) {
+// Only the initial version 1 conversion may resume unfinished table writes.
+// The old files and connections already belong to the original binding.
+export async function convertLegacy(id: string, profiles: Profile[]) {
+	const io = await backupIO();
+	const snapshot = await manifest(io, id);
+	if (!snapshot.legacy || snapshot.profile.id !== ORIGINAL || profiles[0]?.id !== ORIGINAL ||
+		profiles.length !== snapshot.personas?.length) throw new Error('Invalid conversion');
+	const { UtsuwaDatabase } = await import('../db/database');
+	for (const [index, profile] of profiles.entries()) {
+		const to = storageFor(profile.id, '', true);
+		const db = new UtsuwaDatabase(to);
+		try { await restoreEntries(db, io, snapshot, to, index, true); }
+		finally { db.close(); }
+	}
+}
+
+async function restoreEntries(db: Dexie, io: BackupIO, snapshot: Snapshot, to: Inventory, member: number, converting = false) {
 	const { id } = snapshot;
 	const from = storageFor(snapshot.profile.id);
+	const persona = snapshot.personas?.[member];
+	if (snapshot.legacy && !persona) throw new Error('Unknown legacy persona');
+	let character: Row | undefined;
+	const counts = new Map<string, number>();
+	async function insert(name: string, rows: Row[]) {
+		if (!rows.length) return;
+		const table = db.table(name);
+		const keys = rows.map(row => {
+			if (typeof row.id !== 'number' || !Number.isSafeInteger(row.id)) throw new Error('Missing record ID');
+			return row.id;
+		});
+		await db.transaction('rw', table, async () => {
+			// A crash may have left fully committed pages. Compare each one
+			// before continuing and never replace a different record.
+			if (!converting || (await table.bulkGet(keys)).every(row => row === undefined)) await table.bulkAdd(rows);
+			verify(encodeRecord(rows), encodeRecord(await table.bulkGet(keys)));
+		});
+		counts.set(name, (counts.get(name) ?? 0) + rows.length);
+	}
+
 	for (const entry of snapshot.entries) {
 		if (entry.kind === 'table') {
-			const rows = await readRange(io, id, entry.range) as { id: number }[];
-			const table = db.table(entry.table);
-			await table.bulkAdd(rows);
-			const restored = await table.bulkGet(rows.map(row => row.id));
-			verify(encodeRecord(rows), encodeRecord(restored));
+			const rows = await readRange(io, id, entry.range) as Row[];
+			if (!persona) await insert(entry.table, rows);
+			else {
+				// Obsolete companion records remain in the old DB and encrypted copy.
+				if (entry.table === 'companion') continue;
+				const owned = rows.filter(row => owner(row) === persona.id);
+				if (entry.table === 'characterStates') {
+					if (owned.length > 1 || (owned.length && character)) throw new Error('Duplicate legacy persona');
+					character ??= owned[0];
+				} else await insert(entry.table, owned.map(({ personaId: _id, ...row }) => row));
+			}
+		} else if (converting || (persona && member !== 0)) {
+			// Legacy files, secrets and tool permissions were global. Never
+			// duplicate them into a different persona.
+			continue;
 		} else if (entry.kind === 'asset') {
 			if (!Object.hasOwn(to.localforage, entry.store)) throw new Error('Unknown file store');
 			const assets = localforage.createInstance(to.localforage[entry.store]);
@@ -208,11 +270,16 @@ async function restoreEntries(db: Dexie, io: BackupIO, snapshot: Snapshot, to: I
 		} else if (entry.kind === 'settings') {
 			const settings = await readRange(io, id, entry.range) as [string, string][];
 			for (const [source, raw] of settings) {
+				if (persona && (source === from.localStorage.legacyPersonaCards || source === from.localStorage.legacyPersonaActiveId)) continue;
 				const key = translateKey(source, from, to);
 				if (typeof raw !== 'string') throw new Error('Missing setting');
 				localStorage.setItem(key, raw);
 				if (localStorage.getItem(key) !== raw) throw new Error('Unverified setting');
 			}
 		} else throw new Error('Unrecognized recovery record');
+	}
+	if (persona) await insert('characterStates', [legacyCharacter(persona, character, snapshot.createdAt)]);
+	for (const table of db.tables) {
+		if (await table.count() !== (counts.get(table.name) ?? 0)) throw new Error('Unexpected rows in restored database');
 	}
 }

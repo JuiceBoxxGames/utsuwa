@@ -19,7 +19,7 @@ import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import type { Fact, SessionSummary, ConversationTurn } from '$lib/types/memory';
 import type { CompletedEventRecord } from '$lib/types/events';
 import { profilesEnabled } from '$lib/profiles/runtime';
-import { SAVE_FILE_VERSION, validateSaveFile, type SaveFile, type LegacySaveFile } from './save-file';
+import { SAVE_FILE_VERSION, saveFileChoices, validateSaveFile, type SaveFile, type LegacySaveFile } from './save-file';
 export { SAVE_FILE_VERSION, validateSaveFile, type SaveFile, type LegacySaveFile };
 
 const activeDatabase = db;
@@ -82,9 +82,9 @@ export async function importSave(
 	mode: 'merge' | 'replace',
 	db = activeDatabase
 ): Promise<{ imported: number; skipped: number }> {
-	const validated = validateSaveFile(saveFile);
-	if (!validated) throw new Error('Invalid save file');
-	saveFile = validated;
+	const choices = saveFileChoices(saveFile);
+	if (choices.length !== 1) throw new Error('Choose one companion to import');
+	saveFile = choices[0];
 	let imported = 0;
 	let skipped = 0;
 
@@ -177,10 +177,9 @@ export async function importSave(
 				await importSessionsAndTurns(v2File.data.sessions, v2File.data.conversationTurns);
 				await importCollection(db.completedEvents, v2File.data.completedEvents, eventKey);
 			} else {
-				// V1 format - migrate to single character
+				// A legacy choice has at most one card and one matching state.
 				const v1File = saveFile as LegacySaveFile;
 
-				// Take the first character state and first persona, merge them
 				const firstCharState = v1File.data.characterStates?.[0];
 				const firstPersona = v1File.data.personas?.[0];
 
@@ -194,10 +193,10 @@ export async function importSave(
 						);
 						const mergedState = {
 							...defaults, ...importedState,
-							name: firstPersona?.name || defaults.name,
-							systemPrompt: firstPersona?.systemPrompt || 'You are a friendly AI assistant named Utsuwa.',
-							extensions: firstPersona?.extensions || {},
-							appMode: 'dating_sim',
+							name: firstPersona?.name || firstCharState?.name || defaults.name,
+							systemPrompt: firstPersona?.systemPrompt ?? firstCharState?.systemPrompt ?? defaults.systemPrompt,
+							extensions: firstPersona?.extensions ?? firstCharState?.extensions ?? {},
+							appMode: firstCharState?.appMode === 'companion' ? 'companion' : 'dating_sim',
 							updatedAt: new Date()
 						};
 						await db.characterStates.add(clampCharacterStats(mergedState as CharacterState));
@@ -238,7 +237,8 @@ export function getSaveFilePreview(saveFile: SaveFile | LegacySaveFile): SaveFil
 		characterName = v2.data.character?.name || 'Utsuwa';
 	} else {
 		const v1 = saveFile as LegacySaveFile;
-		characterName = (v1.data.personas?.[0]?.name as string) || 'Utsuwa';
+		const name = v1.data.personas?.[0]?.name || v1.data.characterStates?.[0]?.name;
+		characterName = typeof name === 'string' && name ? name : 'Utsuwa';
 	}
 
 	return {
