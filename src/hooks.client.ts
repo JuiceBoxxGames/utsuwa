@@ -1,3 +1,4 @@
+import { getLocaleForUrl, getStrategyForUrl, overwriteGetLocale } from '$lib/paraglide/runtime';
 import { profilesEnabled, profileSession } from '$lib/profiles/runtime';
 import { ORIGINAL } from '$lib/profiles/catalog';
 import { bindStorage } from '$lib/db/storage-inventory';
@@ -5,6 +6,12 @@ import { bindStorage } from '$lib/db/storage-inventory';
 // Kit awaits init before loading route modules. Several stores open their
 // database during import, so a layout effect would already be too late.
 export async function init() {
+	// Paraglide's default first read writes the inferred language to storage.
+	// A full store must still open the app and recovery. Only the Settings
+	// picker needs to persist a choice. Keep using the same route strategies.
+	if (getStrategyForUrl(location.href).includes('localStorage')) {
+		overwriteGetLocale(() => getLocaleForUrl(location.href));
+	}
 	if (!profilesEnabled) return;
 	try {
 		const { startupDirectory } = await import('$lib/profiles/directory');
