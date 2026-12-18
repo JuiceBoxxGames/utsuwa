@@ -6,6 +6,7 @@ import { STORAGE_INVENTORY, listProfileTargets, storageFor } from '$lib/db/stora
 import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import localforage from 'localforage';
 import { clearLookFiles } from '$lib/services/storage/looks';
+import { isQuotaError } from '$lib/services/storage/quota';
 import { characterStore } from '$lib/stores/character.svelte';
 import { chatDraftStore } from '$lib/stores/chat-draft.svelte';
 import { flushPendingTurns } from '$lib/engine/memory-session';
@@ -37,6 +38,7 @@ const errors: Record<Failure, () => string> = {
 };
 
 export function profileError(error: unknown) {
+	if (isQuotaError(error)) return m.app_storage_full();
 	return errors[error instanceof SwitchFailure ? error.kind : 'destination']();
 }
 

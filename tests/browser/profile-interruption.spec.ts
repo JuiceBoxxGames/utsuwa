@@ -112,7 +112,7 @@ test('a failed completion record stops a new profile before it writes a provider
 		};
 	});
 	await create(page, 'No space', true);
-	await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible({ timeout: 20000 });
+	await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Storage is full', { timeout: 20000 });
 	expect(await page.evaluate(async () => ({
 		extra: (await indexedDB.databases()).filter(db => db.name?.startsWith('utsuwa.profile.')).length,
 		keys: Object.keys(localStorage).filter(key => key.startsWith('utsuwa.profile.'))

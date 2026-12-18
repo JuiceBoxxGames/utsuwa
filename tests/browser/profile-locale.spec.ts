@@ -313,3 +313,46 @@ test('the overlay catches a language update that arrives while it is checking th
 	await expect(overlay.getByRole('button', { name: 'コンパニオンを切り替える、現在はTsuki' })).toBeAttached();
 	expect(await overlay.evaluate(() => sessionStorage.getItem('test-delivery'))).toBe('during-release');
 });
+
+test('a failed restore reports full storage and retries the same backup without changing the original', async ({ page }) => {
+	await open(page, 'ru', 'data');
+	const ui = JSON.parse(readFileSync('messages/ru.json', 'utf8'));
+	const original = await readSave(page);
+	const button = (name: string) => page.getByRole('button', { name, exact: true });
+	await button(ui.app_profile_backup_now.replace('{name}', 'Tsuki')).click();
+	await expect(page.getByText(ui.app_profile_backup_verified)).toBeVisible();
+	const blockNewSettings = () => page.evaluate(() => {
+		const write = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key, value) {
+			if (key.startsWith('utsuwa.profiles.state.') && localStorage.getItem(key) === null) {
+				Storage.prototype.setItem = write;
+				throw new DOMException('Storage full', 'QuotaExceededError');
+			}
+			return write.call(this, key, value);
+		};
+	});
+	await blockNewSettings();
+	// A first switch also creates an automatic backup. Keep testing the
+	// original manual copy after both backups appear in recovery.
+	const restore = button(ui.app_profile_restoring).last();
+	await restore.click();
+	await expect(page.getByRole('alert')).toHaveText(ui.app_storage_full);
+	expect(await readSave(page)).toEqual(original);
+
+	// Fail the same write when a damaged setting makes the original
+	// unreadable and the user needs a local backup to get back in.
+	await page.evaluate(() => localStorage.setItem('utsuwa-settings', '{"broken'));
+	await page.reload();
+	await expect(page.getByRole('heading', { name: ui.app_profile_recovery })).toBeVisible();
+	await expect(restore).toBeVisible();
+	await blockNewSettings();
+	await restore.click();
+	await expect(page.getByRole('alert')).toHaveText(ui.app_storage_full);
+	await expect(restore).toBeEnabled();
+	await restore.click();
+	await expect(button(ui.app_profile_backup_now.replace('{name}', ui.app_profile_copy.replace('{name}', 'Tsuki')))).toBeVisible();
+	const recovered = await readSave(page);
+	expect(recovered.storage).not.toBe(original.storage);
+	expect({ ...recovered, storage: original.storage }).toEqual(original);
+	expect(await page.evaluate(() => localStorage.getItem('utsuwa-settings'))).toBe('{"broken');
+});
