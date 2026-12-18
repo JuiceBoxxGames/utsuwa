@@ -79,46 +79,28 @@ You can also tell her in chat, for example "Actually, I moved to Osaka last year
 
 ## Backups: export and import
 
-Settings > Data handles backups.
+Open **Settings > Data**. Choose a JSON file to move a companion between devices, or a desktop local backup to recover files and connections on the same computer.
 
-- **Download Save File** saves a JSON file with her character state (name, personality, mode, mood, and relationship), your facts, sessions, conversation history, and completed events.
-- **Import Save** restores one. Choose **Replace** to clear current data first, or **Merge** to add the save's records and skip duplicates. Merge keeps your current character state. The app reloads when the import finishes.
+### JSON save files
 
-The save file leaves out search indexes. Utsuwa rebuilds them after an import once the embedding model loads.
+**Download Save File** exports the current character and personality, relationship progress, facts, sessions, chat history and completed events. Anyone who opens the file can read the conversations. Keep it somewhere private.
 
-The save does not include:
+JSON leaves out credentials, settings, reminders, photos, avatars, wardrobe files, animations and backgrounds. Utsuwa rebuilds the search index when the embedding model loads.
 
-- API keys and all settings
-- Uploaded avatars, animations, and background images
-- Photos on the photoboard
-- Reminders
+Choose **Import Save** and check the preview. Desktop offers **Import as a new companion** by default. **Merge** keeps the current character and skips duplicate records. **Replace** replaces the character and history. On desktop it also clears that companion's reminders. Before a desktop merge or replacement, type the profile name and wait for Utsuwa to verify a local backup.
 
-The website and the desktop app keep separate data. Use a save file to move between them or between devices.
+If an older save contains several companions, use **Companion to restore** to choose one. Check the name and message count in the JSON preview. Import the same file again to choose another companion. Utsuwa refuses a file if it cannot tell which companion owns a record.
+
+### Desktop local backups
+
+Use **Back up** to save the active companion with settings, saved connections, reminders and files. Utsuwa also makes a backup before creating the first extra companion and before a reset. Large photo collections and VRMs need extra disk space. If Utsuwa cannot verify the backup, it stops the change.
+
+**Restore as new companion** leaves the source alone and opens a new profile. To prevent duplicate tasks, the copy starts with pending reminders paused and MCP servers disabled. Under **Restored reminders**, resume the future reminders you still need or delete them. Set a new reminder in chat if its time has passed. Check the connections under **Settings > MCP** before enabling them again.
+
+Local backups use an encryption key in the app's data folder on this computer. Anyone who can open the app under the same desktop account can restore them. Losing the device or key can make those copies unavailable. Keep a separate JSON save and the originals of any files you need on another device.
 
 ## What Clear All Data removes
 
-Settings > Data > **Clear All Data** asks you to confirm with **Yes, Delete Everything**, then reloads. It deletes:
+On the web, **Settings > Data > Clear All Data** asks you to confirm with **Yes, Delete Everything**. This clears character data, chats, memories, events, reminders, photos, avatars, looks, animations, backgrounds, connections and local preferences. The app reloads and starts setup again.
 
-- Her character state: name, personality, mode, mood, and relationship progress
-- All facts
-- All sessions and conversation history
-- Completed events and achievements
-
-After the reload she starts fresh and the setup wizard opens again.
-
-It does **not** delete:
-
-- Reminders
-- Photos on the photoboard, including photo mode captures
-- Uploaded avatars
-- Uploaded animations and their settings
-- Your background image
-- API keys, provider choices, and every other setting
-- MCP servers
-
-To remove more:
-
-- **Photos**: use **Forget this** on each photo in the photoboard.
-- **Avatars**: Settings > Developer > **Clear VRM Storage** removes every uploaded avatar.
-- **Reminders and everything in the memory database**: Settings > Developer > **Reset Character Data** deletes the whole local database. It does not ask for confirmation.
-- **Everything on the web**: clear this site's data in your browser settings.
+On desktop, **Reset** asks you to type the active profile name. It verifies a backup first, then clears that companion's data, files, settings and connections. It keeps other companions, device preferences and local backups. To remove a backup as well, use its trash button under **Local backups**. Resetting the app leaves downloaded files alone.

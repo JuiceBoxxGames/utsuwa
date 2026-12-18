@@ -1,4 +1,6 @@
 import { browser } from '$app/environment';
+import { saveSetting } from '$lib/profiles/pending-settings.svelte';
+import { withProfileWrite } from '$lib/profiles/session';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import { clampPhysicsIntensity, PHYSICS_INTENSITY_DEFAULT } from '../engine/spring-physics.ts';
 import { clampLipSyncIntensity, LIPSYNC_INTENSITY_DEFAULT } from '../services/lipsync/analyzer.ts';
@@ -111,9 +113,9 @@ function createDisplayStore() {
 		});
 	}
 
-	function save() {
+	function save(strict = false) {
 		if (browser) {
-			localStorage.setItem(
+			saveSetting(
 				STORAGE_KEY,
 				JSON.stringify({
 					camera: $state.snapshot(camera),
@@ -130,7 +132,8 @@ function createDisplayStore() {
 					keepScreenAwake,
 					moodExpressions,
 					generatedMoments
-				})
+				}),
+				strict
 			);
 		}
 	}
@@ -167,12 +170,14 @@ function createDisplayStore() {
 
 	async function refreshStoredImage() {
 		const lookup = ++imageLookup;
-		const id = await findStoredBackgroundImageId();
+		const preferred = sceneBackground.type === 'image' ? sceneBackground.value : undefined;
+		const id = await findStoredBackgroundImageId(preferred).catch(() => null);
+		if (lookup !== imageLookup) return;
 		const loaded = id ? await loadBackgroundImage(id) : null;
 		// An upload or removal may have landed while this was reading
 		if (lookup !== imageLookup) return;
+		// A missing file or failed read must not overwrite the saved selection.
 		sceneBackgroundImage = loaded;
-		syncBackgroundImage();
 	}
 
 	// Never leave the scene pointing at an image that isn't loaded
@@ -189,12 +194,17 @@ function createDisplayStore() {
 	}
 
 	async function setCustomBackgroundImage(file: File) {
-		const id = await saveBackgroundImage(file);
-		const loaded = await loadBackgroundImage(id);
-		if (!loaded) throw new Error("That image couldn't be loaded. Try a different file.");
-		imageLookup++;
+		const loaded = await saveBackgroundImage(file, id => {
+			const previous = sceneBackground;
+			sceneBackground = { type: 'image', value: id };
+			try { save(true); }
+			catch (error) {
+				sceneBackground = previous;
+				throw error;
+			}
+			imageLookup++;
+		});
 		sceneBackgroundImage = loaded;
-		setSceneBackground({ type: 'image', value: id });
 	}
 
 	async function clearCustomBackgroundImage() {
@@ -306,8 +316,8 @@ function createDisplayStore() {
 		setPhysicsIntensity,
 		setLipSyncIntensity,
 		setSceneBackground,
-		setCustomBackgroundImage,
-		clearCustomBackgroundImage,
+		setCustomBackgroundImage: (file: File) => withProfileWrite(() => setCustomBackgroundImage(file)),
+		clearCustomBackgroundImage: () => withProfileWrite(clearCustomBackgroundImage),
 		setChatDisplayMode,
 		setSidebarPosition,
 		resetChatDisplay,

@@ -1,3 +1,5 @@
+import { profileSession, withProfileWrite } from '$lib/profiles/runtime';
+import { pausedReminderIds } from '$lib/profiles/restored-actions';
 import { browser } from '$app/environment';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import { db } from '$lib/db';
@@ -43,7 +45,8 @@ async function loadUpcoming() {
 		.toArray();
 
 	items.sort((a, b) => a.triggerAt.getTime() - b.triggerAt.getTime());
-	upcoming = items as Reminder[];
+	const paused = pausedReminderIds();
+	upcoming = items.filter(item => !paused.has(item.id!)) as Reminder[];
 }
 
 async function loadRecentFired() {
@@ -75,7 +78,16 @@ async function cleanupOldReminders() {
 	}
 }
 
+let currentPoll: Promise<void> | null = null;
 async function checkReminders() {
+	if (profileSession.paused) return;
+	if (!currentPoll) {
+		currentPoll = pollDueReminders().finally(() => { currentPoll = null; });
+	}
+	return currentPoll;
+}
+
+async function pollDueReminders() {
 	const now = Date.now();
 	const nowDate = new Date(now);
 	// Query all non-executed due reminders regardless of session so missed timers
@@ -85,8 +97,9 @@ async function checkReminders() {
 		.between([0, new Date(0)], [0, nowDate], true, true)
 		.toArray();
 
+	const paused = pausedReminderIds();
 	for (const reminder of due) {
-		if (reminder.id === undefined) continue;
+		if (reminder.id === undefined || paused.has(reminder.id)) continue;
 
 		// Atomic claim: only the first caller/window gets to process this row.
 		const claimed = await db.reminders
@@ -121,7 +134,7 @@ async function checkReminders() {
 
 	if (now - lastCleanupAt > CLEANUP_INTERVAL_MS) {
 		lastCleanupAt = now;
-		cleanupOldReminders().catch((e) => console.error('[Reminders] Cleanup error:', e));
+		await cleanupOldReminders().catch((e) => console.error('[Reminders] Cleanup error:', e));
 	}
 }
 
@@ -241,6 +254,7 @@ export function addReminderFiredListener(callback: (reminder: Reminder) => void)
 }
 
 export const reminderStore = {
+	get currentPoll() { return currentPoll; },
 	get upcoming() {
 		return upcoming;
 	},
@@ -249,8 +263,8 @@ export const reminderStore = {
 	},
 	startPolling,
 	stopPolling,
-	addReminder,
-	deleteReminder,
-	dismissRecentFired,
+	addReminder: (...args: Parameters<typeof addReminder>) => withProfileWrite(() => addReminder(...args)),
+	deleteReminder: (id: number) => withProfileWrite(() => deleteReminder(id)),
+	dismissRecentFired: (id?: number) => withProfileWrite(() => dismissRecentFired(id)),
 	addReminderFiredListener
 };

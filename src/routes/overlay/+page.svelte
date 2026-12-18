@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { profilesEnabled } from '$lib/profiles/runtime';
 	import ScreenWakeLock from '$lib/components/display/ScreenWakeLock.svelte';
 	import WakeLockIndicator from '$lib/components/display/WakeLockIndicator.svelte';
 	import VrmScene from '$lib/components/vrm/VrmScene.svelte';
@@ -243,6 +244,11 @@
 		></div>
 	{/if}
 
+	{#if profilesEnabled}
+		{#await import('$lib/profiles/SwitchCompanion.svelte') then picker}
+			<picker.default overlay />
+		{/await}
+	{/if}
 	<!-- Control rail (revealed on hover) -->
 	<div class="overlay-rail">
 		<button class="rail-btn" onclick={() => exitToMain()} aria-label={m.app_overlay_exit()} title={m.app_overlay_back_to_app()}>

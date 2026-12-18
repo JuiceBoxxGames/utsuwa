@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { selectOption, waitForHydration } from './helpers';
+import { readSave, seed } from './profile-helpers';
 
 test('the clean app subdomain saves the language and reloads the same settings page', async ({ page, baseURL }) => {
 	// Mirror the production rewrite locally. Paraglide must see /settings/data,
@@ -69,4 +70,39 @@ test('the generated locale matcher recognizes desktop window roots and nested ro
 		return Object.fromEntries(urls.map((url) => [url, getStrategyForUrl(url)[0]]));
 	}, Object.keys(expected));
 	expect(strategies).toEqual(expected);
+});
+
+test.describe('first launch with full local storage', () => {
+	test.use({ locale: 'ja-JP' });
+	for (const desktop of [false, true]) {
+		test((desktop ? 'desktop and recovery' : 'web') + ' can read the browser language without saving it', async ({ page }) => {
+			if (desktop) await seed(page);
+			await page.addInitScript(() => {
+				const write = Storage.prototype.setItem;
+				Storage.prototype.setItem = function (key, value) {
+					if (key === 'PARAGLIDE_LOCALE') throw new DOMException('Storage full', 'QuotaExceededError');
+					return write.call(this, key, value);
+				};
+			});
+			await page.goto('/app/settings/data');
+			await expect(page.getByRole('heading', { name: 'データ管理' })).toBeVisible();
+			await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+			await expect(page.getByLabel('言語', { exact: true })).toHaveText('日本語');
+			expect(await page.evaluate(() => localStorage.getItem('PARAGLIDE_LOCALE'))).toBeNull();
+			if (!desktop) return;
+
+			const original = await readSave(page);
+			expect(original.character[0].name).toBe('Tsuki');
+			await page.evaluate(() => localStorage.setItem('utsuwa-settings', '{"broken'));
+			await page.reload();
+			await expect(page.getByRole('heading', { name: 'このコンパニオンを開けませんでした' })).toBeVisible();
+			await expect(page.getByRole('button', { name: '再試行' })).toBeVisible();
+			await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+			expect(await page.evaluate(() => localStorage.getItem('utsuwa-settings'))).toBe('{"broken');
+			await page.evaluate(settings => localStorage.setItem('utsuwa-settings', JSON.stringify(settings)), original.settings);
+			await page.getByRole('button', { name: '再試行' }).click();
+			await expect(page.getByRole('heading', { name: 'データ管理' })).toBeVisible();
+			expect(await readSave(page)).toEqual(original);
+		});
+	}
 });

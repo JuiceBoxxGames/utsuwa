@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { withProfileWrite } from '$lib/profiles/session';
 	import { onMount, onDestroy } from 'svelte';
 	import { Icon } from '$lib/components/ui';
 	import { Dialog } from 'bits-ui';
@@ -117,7 +118,7 @@
 		const item = items.find((i) => i.id === id);
 		if (item?.isBlobUrl) URL.revokeObjectURL(item.url);
 		items = items.filter((i) => i.id !== id);
-		await forgetKeepsakeImage(id);
+		await withProfileWrite(() => forgetKeepsakeImage(id));
 	}
 
 </script>

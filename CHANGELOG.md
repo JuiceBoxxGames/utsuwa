@@ -5,6 +5,36 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.24.0] - 2026-12-18
+
+Several companions on desktop, a wardrobe for every avatar, and new speech options ahead of OpenAI's TTS retirement.
+
+### Added
+- **Companion profiles (desktop):** keep more than one companion, each with their own chats, memories, relationship progress, personality, providers, voice settings, files, wardrobe and MCP permissions. Open **Settings > Character > Companions > Add companion**. A new companion starts fresh, or can copy one saved provider connection (key and endpoint) from the active companion. Switch from Character settings or the companion button in the main window or overlay; both windows switch together. Language, theme, shortcuts and window placement stay with the device ([#380](https://github.com/JuiceBoxxGames/utsuwa/pull/380)).
+- **Local backups (desktop):** Settings > Data can now make encrypted local backups that include files, settings, credentials and reminders, not just the JSON save. Restoring always creates a separate companion, with MCP servers turned off and pending reminders paused until you review them. Utsuwa makes and verifies a backup before adding your first extra companion and before any import, replace or reset, and stops if the backup is incomplete ([#380](https://github.com/JuiceBoxxGames/utsuwa/pull/380)).
+- **Recovery screen (desktop):** if a save can't be opened, Utsuwa pauses saving and offers to try again, open another companion, or restore a backup as a separate copy, instead of starting over ([#380](https://github.com/JuiceBoxxGames/utsuwa/pull/380)).
+- **Wardrobe:** give an avatar extra looks. Under **Settings > Character**, pick a base avatar and choose **Add look** to add a complete VRM of the same character in another outfit or hairstyle. Wear it yourself, or turn on **Let my companion choose this look** so your companion can change outfits during a conversation. Only the look's name and description go to your AI provider; the file stays on your device. Works on web and desktop ([#380](https://github.com/JuiceBoxxGames/utsuwa/pull/380)).
+- **OpenAI Realtime speech:** new OpenAI voice setups use GPT Realtime 2.1 Mini, OpenAI's replacement for its retiring speech models. Utsuwa checks that each reading matches the reply word for word and stays silent rather than play audio that drifted ([#370](https://github.com/JuiceBoxxGames/utsuwa/pull/370), [#371](https://github.com/JuiceBoxxGames/utsuwa/pull/371)).
+- **Lokutor:** an optional speech provider with ten voices, set up with your own Lokutor API key. It does not speak Japanese, Chinese or Korean and has no speed setting ([#369](https://github.com/JuiceBoxxGames/utsuwa/pull/369), [#371](https://github.com/JuiceBoxxGames/utsuwa/pull/371)).
+- **Fish Audio Drama 3** is now in the Fish Audio model picker. Switching models keeps your voice and speed ([#368](https://github.com/JuiceBoxxGames/utsuwa/pull/368), closes [#350](https://github.com/JuiceBoxxGames/utsuwa/issues/350)).
+
+### Changed
+- **OpenAI speech retirement:** OpenAI retires TTS-1, TTS-1 HD and GPT-4o Mini TTS on January 6, 2027. If you use one of them, Utsuwa keeps your setup until then and shows a notice in chat, Settings and onboarding. From January 6, text chat keeps working and speech stops until you choose GPT Realtime, another provider, or turn speech off. Fable, Onyx and Nova voices need a new voice under Realtime. Local TTS and OmniVoice are not affected ([#370](https://github.com/JuiceBoxxGames/utsuwa/pull/370), closes [#355](https://github.com/JuiceBoxxGames/utsuwa/issues/355)).
+- **Settings > Data** now describes exactly what each option keeps. The JSON save still covers the character, history, memories and milestones only; it excludes keys, settings, reminders and files.
+- **Languages:** every new screen, and the voice settings that were still in English, are translated into Japanese and Russian. Backup dates and sizes follow the language you pick in Settings.
+
+### Fixed
+- **Avatars:** a custom VRM's thumbnail now shows in the gallery right after import, in both Settings and onboarding ([#366](https://github.com/JuiceBoxxGames/utsuwa/pull/366), closes [#340](https://github.com/JuiceBoxxGames/utsuwa/issues/340)).
+- **Linux desktop:** opening Settings or Brain no longer uses native page transitions, which can crash some WebKitGTK setups on Wayland with NVIDIA. If you were affected, please confirm on [#341](https://github.com/JuiceBoxxGames/utsuwa/issues/341) ([#367](https://github.com/JuiceBoxxGames/utsuwa/pull/367)).
+- **Startup:** the app and the recovery screen now open even when browser storage is full.
+- **Desktop:** changing the language no longer reloads a window in the middle of a reply or a save, and each window keeps its own unsent draft.
+
+### Upgrading
+- Your existing companion keeps its storage and opens as before. Nothing is moved until you add a second companion, and Utsuwa verifies a backup first.
+- If you still have a very old save with several personas, Utsuwa leaves the original database in place and makes a separate companion for each persona. The active persona keeps your files and connections; the others start without them. If this runs out of disk space, free some up and choose **Try again**.
+- Anyone who can sign in to your computer account can open every companion and local backup. Keep the whole `profile-recovery` folder, including `device.key`, if you copy backups elsewhere.
+- Avoid resetting your companion from an older version of Utsuwa after upgrading. Older versions only know about the original companion.
+
 ## [0.23.1] - 2026-12-16
 
 ### Fixed

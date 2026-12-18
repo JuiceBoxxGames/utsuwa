@@ -134,6 +134,7 @@ See the [Companion System Architecture](https://docs.utsuwa.ai/technology/compan
 
 A native desktop app built with Tauri that includes all web features plus:
 
+- **Companion profiles** keep each companion's conversations, memories, providers, MCP permissions and files separate. The main window and overlay switch together.
 - **Overlay Mode**: Your companion floats on your desktop with a transparent background
 - **Always-on-Top**: The overlay stays visible over all other windows
 - **Draggable Positioning**: Click and drag the character to reposition anywhere on screen, or lock them in place
@@ -290,14 +291,17 @@ All API keys are stored locally on your device and are never sent to any server 
 1. Go to **Settings > Character** and find the **Avatar** gallery
 2. Pick one of the bundled models, or click **Add Custom** to upload your own `.vrm` file
 
-#### Data Management
+Use **Wardrobe > Add look** below the gallery to give the same avatar another outfit or hairstyle. Each look is a complete VRM. You can wear it yourself or let the companion choose it. The files stay on your device.
 
-Your companion data is stored locally on your device. To back up or transfer your data:
+#### Companion profiles on desktop
 
-1. Go to **Settings > Data**
-2. Click **Export Save** to download a JSON file with all your data
-3. To restore, click **Import Save** and select your save file
-4. Choose **Replace** (wipe and restore) or **Merge** (add to existing)
+Open **Settings > Character > Companions > Add companion**. New companions start with an empty history and no provider. You can copy a single saved provider connection during setup. Choose **Set up chat** under the new companion's name to pick a model. The app verifies a local backup before adding your first extra companion.
+
+#### Backups and transfers
+
+**Settings > Data > Download Save File** exports the current character, history, memories and milestones to JSON. Keep this file private. It excludes settings, keys, reminders and files. **Import Save** offers to open the save as a new companion on desktop. Both versions support merging or replacing data.
+
+On desktop, **Local backups** also include files, settings, credentials and reminders. Restoring creates a separate companion on this device. Review paused reminders under **Data** and re-enable any MCP servers you want under **MCP**. See the [profile storage and test guide](docs/companion-profiles.md).
 
 ## Project Structure
 

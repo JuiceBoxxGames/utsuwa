@@ -1,3 +1,4 @@
+import { profileSession, withProfileWrite } from '$lib/profiles/session';
 // The one companion send/stream pipeline, shared by the main app and the
 // desktop overlay. Both pages used to carry ~180 near-identical lines each,
 // which had already drifted (the overlay forgot to filter empty messages). This
@@ -12,6 +13,7 @@ import { settingsStore } from '$lib/stores/settings.svelte';
 import { modulesStore } from '$lib/stores/modules.svelte';
 import { ttsStore } from '$lib/stores/tts.svelte';
 import { personaStore } from '$lib/stores/persona.svelte';
+import { wardrobeStore } from '$lib/stores/wardrobe.svelte';
 import { vrmStore } from '$lib/stores/vrm.svelte';
 import { animationLibraryStore } from '$lib/stores/animation-library.svelte';
 import { toPromptActions } from '$lib/stores/animation-library-parser';
@@ -159,7 +161,8 @@ async function buildCompanionPrompt(
 		// Same gate as the ttsTools injection in sendCompanionMessage: the
 		// speech layer must mandate tool calls exactly when the tools are sent.
 		ttsToolCalling: shouldUseSpeechTools(llmProvider, speechEnabled, speechSettings),
-		avatarActions: toPromptActions(animationLibraryStore.enabledForLlm)
+		avatarActions: toPromptActions(animationLibraryStore.enabledForLlm),
+		wardrobe: systemEvent ? undefined : wardrobeStore.prompt
 	};
 	return buildSystemPrompt(context);
 }
@@ -253,6 +256,7 @@ export async function sendCompanionMessage(
 	hooks: CompanionChatHooks,
 	options: SendCompanionMessageOptions = {}
 ): Promise<void> {
+	if (profileSession.paused) return;
 	const {
 		systemEvent = false,
 		stallTimeoutMs = 90_000,
@@ -538,13 +542,13 @@ export async function sendCompanionMessage(
 				: fullContent;
 		finishedReply = cleanedCompanionResponse;
 
-		const turn = await untilAborted(processCompanionTurn({
+		const turn = await untilAborted(withProfileWrite(() => processCompanionTurn({
 			userMessage: content,
 			companionResponse: cleanedCompanionResponse,
 			llm: { ...llm, hasImages: images.length > 0 },
 			systemEvent,
 			showImagesEnabled: isShowImagesEnabled(),
-		}));
+		})));
 
 		if (directReminder) await scheduleReminderFallback(directReminder, fullContent);
 
@@ -819,6 +823,7 @@ async function runToolCall(
 			content: `The user declined to run tool "${call.name}"; it was NOT executed. Do not retry it unless the user asks.`
 		};
 	}
+	if (signal.aborted) throw signal.reason;
 	const result = await callTool(server, call.name, call.args);
 	const content = result.isError ? `Error: ${result.content}` : result.content;
 	return { call, content: capToolResult(content), injectAsUser: server.injectResultsAsUser };

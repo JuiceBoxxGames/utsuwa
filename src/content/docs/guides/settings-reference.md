@@ -11,13 +11,17 @@ Open settings from the **Controls** button (sliders icon, top right), then the g
 - Press `Esc` or choose **Back to companion** to return to the main screen.
 - **MCP** only appears where MCP can run: the desktop app, or a self-hosted web build started with `MCP_ENABLED=server`.
 
-Everything on these pages saves on this device as you change it. There is no Save button.
+Most settings save on this device as you change them. Creating a companion, editing a look and changing saved data have separate confirmation buttons.
 
 ## Character
 
 Settings > Character has two tabs: **Profile** and **State & activity**.
 
 ### Profile tab
+
+**Companions on desktop**
+
+Choose **Add companion** for an independent profile. You can start fresh or copy one saved provider connection. The switcher changes the main window and overlay together. The pencil changes the profile label or archives an inactive companion. See [Companion profiles](/docs/guides/desktop-guide#companion-profiles) for details.
 
 **Identity**
 
@@ -32,7 +36,14 @@ Settings > Character has two tabs: **Profile** and **State & activity**.
 | Avatar | A gallery of your models. Click a card to switch to it. | The bundled avatar |
 | Add Custom | Opens **Upload Custom Model**. Drop a `.vrm` file or click to browse. The model is stored on this device and added to the gallery. | |
 
-The gallery has no delete button. To remove uploaded models, use **Clear VRM Storage** in Settings > Developer, which removes all of them at once.
+**Wardrobe**
+
+Choose a base avatar, then **Add look**. Use a complete, self-contained VRM 0.x or 1.0 file of the same character with a different outfit or hairstyle. A look needs a humanoid skeleton, blink and mood expressions. Utsuwa warns you if the rig's height differs by more than 20% so you can adjust the camera.
+
+- **Wear** switches looks without changing your companion's identity, relationship or memories. **Base look** restores the original appearance. A restart or a change of base avatar also brings back the base look.
+- **Let my companion choose this look** starts off. Turn it on to include the name and description in the prompt for your AI provider. The optional tone hint applies only while that look is on. The model file stays on this device.
+- **Turns between changes** sets how many replies your companion waits after a change. The default is 3. Choose 0 to remove the wait or up to 99 for a longer pause. You can always switch by hand.
+- **Edit** changes the details or deletes that look and its file. Each base avatar has its own list. If file removal fails, the look stays out of prompts and new backups. Choose **Delete** again to finish removing the files.
 
 **Personality**
 
@@ -248,15 +259,18 @@ Settings > Memory has four tabs: **Graph**, **Facts**, **Sessions**, and **Setti
 
 ## Data
 
-Settings > Data backs up and restores your save. The page header reads **Data Management**.
+**Download Save File** exports the current character, memories, conversations, sessions and completed events to JSON. On desktop the file goes to Downloads. To transfer that data, choose **Import Save** and check the name, date and record counts in the preview.
 
-| Control | What it does |
+| Operation | What happens |
 |---|---|
-| Download Save File | Under **Export Save**. Downloads a JSON save with your character state, memories, conversation history, sessions, and completed events. On desktop it goes to your Downloads folder. |
-| Import Save | Choose a `.json` save. A preview shows the export date, character name, and record counts. Pick **Replace** (the default: clear existing data and import) or **Merge** (add to existing data and skip duplicates), then **Import**. The app reloads when done. |
-| Clear All Data | Asks for confirmation with **Yes, Delete Everything**, then reloads. See [what it removes](/docs/guides/memory#what-clear-all-data-removes). |
+| Import as a new companion | Desktop default. Opens the save separately with fresh connections and settings. |
+| Merge | Adds records, skips duplicates and keeps the current character. |
+| Replace | Replaces the character, memories, chats and milestones. On desktop this clears the companion's reminders. Settings and files stay in place. |
+| Local backups | Desktop only. Includes credentials, settings, files and reminders as well as the data in a JSON save. Restoring creates a separate companion. |
+| Reset | Desktop only. Resets the active companion after you type the profile name. Other profiles, device preferences and backups stay in place. |
+| Clear All Data | Web only. Clears the app's local data after confirmation. See [what it removes](/docs/guides/memory#what-clear-all-data-removes). |
 
-The save file does not include API keys and settings, avatars, animations, background images, photos, or reminders.
+Before a desktop merge, replacement or reset, Utsuwa asks for the active profile name and verifies a local backup. Review **Restored reminders** on this page after a recovery. Re-enable any MCP servers you need under **Settings > MCP**.
 
 ## Developer
 
@@ -267,5 +281,5 @@ Settings > Developer has a live viewport and test tools. The page header reads *
 - **Material Debug**: renders MToon material properties (Normals, Lit/Shade Rate, UV Coordinates).
 - **Quick Tests**: Test Blink, Test Smile, Test Surprised, Test Sad, Test Mouth Open, and Reset All.
 - **Event System**: opens test event scenes on the main screen.
-- **Storage**: **Clear VRM Storage** removes every uploaded avatar. **Reset Character Data** deletes the whole local database, including memories, sessions, events, and reminders. Neither asks for confirmation.
+- On desktop, **Storage** takes you to **Data** for a confirmed reset of the active companion. On the web, **Clear VRM Storage** removes all uploaded avatars and looks, and **Reset Character Data** removes the local memory database, including reminders. The web developer controls have no confirmation step.
 - **Available Expressions**: every expression name your model has, followed by sliders grouped as Eyes, Brows, Mouth, and Other for the ones the page knows.

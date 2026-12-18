@@ -10,6 +10,8 @@
 	import { m } from '$lib/paraglide/messages';
 
 	let { entry }: { entry: AnimationEntry } = $props();
+	let failed = $state(false);
+	let removing = $state(false);
 
 	// Settings has no avatar, so preview on the companion page
 	function play() {
@@ -19,7 +21,11 @@
 
 	async function remove() {
 		if (!confirm(m.app_set_anim_delete_confirm({ name: entry.name }))) return;
-		await removeAnimation(entry.id);
+		removing = true;
+		failed = false;
+		try { await removeAnimation(entry.id); }
+		catch { failed = true; }
+		finally { removing = false; }
 	}
 
 	function rename(input: HTMLInputElement) {
@@ -29,7 +35,8 @@
 	}
 </script>
 
-<div class="anim-row">
+<div class="anim-row" inert={removing}>
+	{#if failed}<p role="alert">{m.app_set_anim_remove_failed()}</p>{/if}
 	<div class="anim-head">
 		{#if entry.kind === 'custom'}
 			<input
@@ -74,6 +81,7 @@
 </div>
 
 <style>
+	[role=alert] { color: var(--color-error-text); font-size: 13px; }
 	.anim-row { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; min-width: 0; }
 	.anim-row:first-child { padding-top: 0; }
 	.anim-row:last-child { padding-bottom: 0; }

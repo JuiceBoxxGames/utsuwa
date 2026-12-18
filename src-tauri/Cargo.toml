@@ -1,6 +1,6 @@
 [package]
 name = "utsuwa"
-version = "0.23.1"
+version = "0.24.0"
 description = "An open-source VRM avatar companion app with AI chat, voice, memory, and relationship mechanics"
 license = "AGPL-3.0-or-later"
 authors = ["Juice Boxx Games LLC"]
@@ -15,6 +15,7 @@ crate-type = ["lib", "cdylib", "staticlib"]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
+ring = "0.17"
 tauri = { version = "2", features = ["macos-private-api"] }
 tauri-plugin-global-shortcut = "2"
 tauri-plugin-fs = "2"

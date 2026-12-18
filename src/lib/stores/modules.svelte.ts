@@ -1,9 +1,8 @@
 import { browser } from '$app/environment';
+import { saveSetting } from '$lib/profiles/pending-settings.svelte';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import type { ModuleDefinition, ModuleState, ModuleMetadata, ModuleWithState } from '$lib/types/module';
 import { withModuleDefaults, type ModuleSettings } from '$lib/services/modules/settings';
-
-const STORAGE_PREFIX = STORAGE_INVENTORY.localStorageModulePrefix;
 
 function createModulesStore() {
 	let registry = $state<Map<string, ModuleDefinition>>(new Map());
@@ -13,8 +12,10 @@ function createModulesStore() {
 	// Sync module state across windows (main ↔ overlay)
 	if (browser) {
 		window.addEventListener('storage', (e) => {
-			if (e.key?.startsWith(STORAGE_PREFIX) && e.newValue) {
-				const moduleId = e.key.slice(STORAGE_PREFIX.length);
+			if (!registry.size) return;
+			const prefix = STORAGE_INVENTORY.localStorageModulePrefix;
+			if (e.key?.startsWith(prefix) && e.newValue) {
+				const moduleId = e.key.slice(prefix.length);
 				try {
 					const state = JSON.parse(e.newValue);
 					state.settings = withModuleDefaults(moduleId, state.settings);
@@ -71,7 +72,7 @@ function createModulesStore() {
 
 	// Load module state from localStorage
 	function loadModuleState(moduleId: string) {
-		const key = `${STORAGE_PREFIX}${moduleId}`;
+		const key = STORAGE_INVENTORY.localStorageModulePrefix + moduleId;
 		const saved = localStorage.getItem(key);
 
 		if (saved) {
@@ -108,8 +109,8 @@ function createModulesStore() {
 
 		const state = moduleStates.get(moduleId);
 		if (state) {
-			const key = `${STORAGE_PREFIX}${moduleId}`;
-			localStorage.setItem(key, JSON.stringify(state));
+			const key = STORAGE_INVENTORY.localStorageModulePrefix + moduleId;
+			saveSetting(key, JSON.stringify(state));
 		}
 	}
 

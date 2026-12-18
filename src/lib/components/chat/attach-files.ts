@@ -1,3 +1,4 @@
+import { withProfileWrite } from '$lib/profiles/runtime';
 import { prepareImage, UnsupportedImageError } from '$lib/services/storage/keepsakes';
 import { chatDraftStore } from '$lib/stores/chat-draft.svelte';
 import { chatHintStore } from '$lib/stores/chat-hint.svelte';
@@ -36,7 +37,7 @@ export async function queueFiles(files: FileList | File[] | null, visionCapable:
 	for (const file of Array.from(files)) {
 		if (!file.type.startsWith('image/')) continue;
 		try {
-			const image = await prepareImage(file);
+			const image = await withProfileWrite(() => prepareImage(file));
 			chatDraftStore.addPending(image, URL.createObjectURL(file));
 			chatHintStore.requestPrivacyNotice();
 		} catch (e) {

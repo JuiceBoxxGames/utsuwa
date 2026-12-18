@@ -1,6 +1,3 @@
-export const STORAGE_FULL_MESSAGE =
-	'Storage is full; delete some photos, models, or animations in Settings > Data';
-
 const QUOTA_NAMES = new Set(['QuotaExceededError', 'NS_ERROR_DOM_QUOTA_REACHED']);
 
 // Dexie wraps the DOMException in `inner`; our own rethrows use `cause`.

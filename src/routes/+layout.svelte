@@ -2,6 +2,7 @@
 	import '@fontsource-variable/inter';
 	import '../app.css';
 	import { onMount } from 'svelte';
+	import { profilesEnabled } from '$lib/profiles/runtime';
 	import { applyColorMode, getColorMode } from '$lib/utils/color-mode';
 	import { isMarketingRoute } from '$lib/utils/marketing-routes';
 	import { isTauri } from '$lib/services/platform';
@@ -13,7 +14,7 @@
 	import { migrateLegacyElevenLabsVoice } from '$lib/services/tts/legacy-voice-migration';
 	import { isDesktopBuild } from '$lib/services/platform/platform';
 	import { SITE_URL } from '$lib/config/site';
-	import { getLocale } from '$lib/paraglide/runtime';
+	import { getLocale, localStorageKey } from '$lib/paraglide/runtime';
 
 	let { children } = $props();
 
@@ -79,8 +80,8 @@
 	onMount(() => {
 		const onStorage = (event: StorageEvent) => {
 			if (event.key === 'colorMode' || event.key === null) syncTheme();
-			// The overlay window shares storage with the app, so follow its language switch
-			if (event.key === 'PARAGLIDE_LOCALE' && !isMarketingRoute(location.hostname, location.pathname)) location.reload();
+			// Desktop reloads through the profile coordinator after both windows have saved.
+			if (!profilesEnabled && event.key === localStorageKey && !isMarketingRoute(location.hostname, location.pathname)) location.reload();
 		};
 		window.addEventListener('storage', onStorage);
 		let disposed = false;
@@ -111,6 +112,13 @@
 	<title>Utsuwa</title>
 </svelte:head>
 
-{#if !redirecting}
+{#if profilesEnabled}
+	<!-- Mount the coordinator with the first desktop controls. An early click
+	     must never reach a backup or switch before both windows can pause. -->
+	{#await import('$lib/profiles/ProfileBoundary.svelte') then boundary}
+		<boundary.default />
+		{#if !redirecting}{@render children()}{/if}
+	{/await}
+{:else if !redirecting}
 	{@render children()}
 {/if}

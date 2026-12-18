@@ -27,8 +27,16 @@ test('processCompanionTurn surfaces inline picture intent and keeps generic reco
 	const extractionSysPrompts: string[] = [];
 	const extractionUserPrompts: string[] = [];
 	const appliedUpdates: unknown[] = [];
+	const requestedLooks: (string | undefined)[] = [];
+	let offerLooks = false;
 
 	const fixtures = {
+		wardrobeStore: {
+			get prompt() {
+				return offerLooks ? { choices: [{ id: 'run', name: 'Run', description: 'Sports kit' }], current: 'base', remaining: 0 } : undefined;
+			},
+			onTurn: (id?: string) => requestedLooks.push(id)
+		},
 		// No motions offered, so the extraction prompt stays free of action fields.
 		animationLibraryStore: { enabledForLlm: [] as { id: string; description: string }[] },
 		characterStore: {
@@ -79,6 +87,7 @@ test('processCompanionTurn surfaces inline picture intent and keeps generic reco
 		'src/lib/data/events': 'export const allEvents = []; export const relationshipStrainEvent = { id: "strain" };',
 		'src/lib/services/llm/transport': 'export const completeJson = (...a) => globalThis.__utsuwaTurnTest.completeJson(...a);',
 		'src/lib/services/animation-actions': 'export const requestAvatarAction = (...a) => globalThis.__utsuwaTurnTest.requestAvatarAction(...a);',
+		'src/lib/stores/wardrobe.svelte': 'export const wardrobeStore = globalThis.__utsuwaTurnTest.wardrobeStore;',
 		'src/lib/stores/animation-library.svelte': 'export const animationLibraryStore = globalThis.__utsuwaTurnTest.animationLibraryStore;'
 	};
 
@@ -164,6 +173,19 @@ test('processCompanionTurn surfaces inline picture intent and keeps generic reco
 			assert.equal(plain.imageSearch, undefined);
 			assert.equal(plain.imagePage, undefined);
 			assert.equal(plain.closeImages, undefined);
+		});
+		await t.test('inline looks and fallback use the same permission rules and skip reminders', async () => {
+			offerLooks = true;
+			requestedLooks.length = 0;
+			const turn = { userMessage: 'go for a run', companionResponse: 'Ready!', llm };
+			await processCompanionTurn({ ...turn, companionResponse: 'Ready!\n{"look":"RUN"}' });
+			extractionResponses = ['{"look":"run"}'];
+			await processCompanionTurn(turn);
+			assert.match(extractionSysPrompts.at(-1)!, /Sports kit/);
+			assert.match(extractionSysPrompts.at(-1)!, /"look": null/);
+			await processCompanionTurn({ ...turn, systemEvent: true });
+			assert.doesNotMatch(extractionSysPrompts.at(-1)!, /Sports kit/);
+			assert.deepEqual(requestedLooks, ['run', 'run']);
 		});
 	} finally {
 		await server.close();

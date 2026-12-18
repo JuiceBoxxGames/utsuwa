@@ -58,6 +58,7 @@ test('companion chat preserves native speech across direct and hosted state bloc
 		},
 		vrmStore: { startTalking: () => {}, setThinking: (value: boolean) => { thinking.push(value); } },
 		animationLibraryStore: { enabledForLlm: [] },
+		wardrobeStore: { prompt: undefined },
 		reminderStore: { upcoming: [] },
 		ttsStore: {
 			beginStreaming: async () => {
@@ -138,7 +139,7 @@ test('companion chat preserves native speech across direct and hosted state bloc
 	};
 	for (const [path, name] of Object.entries({
 		chat: 'chatStore', character: 'characterStore', persona: 'personaStore', settings: 'settingsStore',
-		modules: 'modulesStore', vrm: 'vrmStore', 'animation-library': 'animationLibraryStore', reminders: 'reminderStore', tts: 'ttsStore', mcp: 'mcpStore', 'chat-hint': 'chatHintStore', 'chat-draft': 'chatDraftStore',
+		modules: 'modulesStore', vrm: 'vrmStore', 'animation-library': 'animationLibraryStore', wardrobe: 'wardrobeStore', reminders: 'reminderStore', tts: 'ttsStore', mcp: 'mcpStore', 'chat-hint': 'chatHintStore', 'chat-draft': 'chatDraftStore',
 		'image-search': 'imageSearchStore'
 	})) replacements[`src/lib/stores/${path}.svelte`] = `export const ${name} = globalThis.__utsuwaChatIntegration.${name};`;
 	const server = await createServer({
@@ -275,6 +276,42 @@ test('companion chat preserves native speech across direct and hosted state bloc
 			assert.deepEqual(spoken.map((s) => [s.text, s.language]), [['It is 21 degrees.', 'en']]);
 			assert.equal(latest, 'It is 21 degrees.');
 			mcp.hasActiveTools = false; mcp.tools = []; mcp.servers = [];
+		});
+		await t.test('stopping chat does not release the profile while a tool is still running', { timeout: 5000 }, async t => {
+			const { profileSession } = await server.ssrLoadModule('/src/lib/profiles/session.ts');
+			const mcp = fixtures.mcpStore as { hasActiveTools: boolean; tools: unknown[]; servers: unknown[] };
+			mcp.hasActiveTools = true;
+			mcp.tools = [{ serverId: 'test', serverName: 'Fixture', name: 'toggle', inputSchema: { type: 'object' } }];
+			mcp.servers = [{ id: 'test', name: 'Fixture', url: 'https://example.invalid', enabled: true, askBeforeRun: false }];
+			const started = Promise.withResolvers<void>();
+			const result = Promise.withResolvers<Response>();
+			let calls = 0;
+			t.mock.method(globalThis, 'fetch', async (url: string, init: RequestInit) => {
+				if (url === '/api/chat') return POST({ request: new Request('http://localhost/api/chat', init) });
+				if (url === '/api/mcp/call') {
+					calls++;
+					started.resolve();
+					return result.promise;
+				}
+				const call = { index: 0, id: 'call_once', type: 'function', function: { name: 'toggle', arguments: '{}' } };
+				const wire = 'data: ' + JSON.stringify({ choices: [{ delta: { tool_calls: [call] } }] }) + '\n\ndata: [DONE]\n\n';
+				return new Response(wire, { headers: { 'Content-Type': 'text/event-stream' } });
+			});
+			try {
+				const turn = sendCompanionMessage('Turn on the light', [], hooks);
+				await started.promise;
+				cancelActiveTurn();
+				await turn;
+				assert.equal(chatStore.isLoading, false);
+				assert.equal(profileSession.pending, 1);
+				result.resolve(Response.json({ toolName: 'toggle', content: 'done', isError: false }));
+				await new Promise(resolve => setImmediate(resolve));
+				assert.equal(profileSession.pending, 0);
+				assert.equal(calls, 1);
+			} finally {
+				result.resolve(Response.json({}));
+				mcp.hasActiveTools = false; mcp.tools = []; mcp.servers = [];
+			}
 		});
 		await t.test('a failing MCP tool call is fed back as an error result', async (t) => {
 			direct = false; llmProvider = 'openai-compatible';

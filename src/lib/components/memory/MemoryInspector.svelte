@@ -3,6 +3,7 @@
 	import Select from '$lib/components/ui/Select.svelte';
 	import { liveQuery } from 'dexie';
 	import { db } from '$lib/db';
+	import { withProfileWrite } from '$lib/profiles/session';
 	import { memoryApi } from '$lib/engine/memory';
 	import { getWorkingMemory } from '$lib/engine/memory-session';
 	import { deleteFact } from '$lib/services/storage/memory';
@@ -133,13 +134,13 @@
 		notice = '';
 		actionError = '';
 		try {
-			await memoryApi.createFact({
+			await withProfileWrite(() => memoryApi.createFact({
 				content: text,
 				category: newCategory,
 				importance,
 				confidence: 1,
 				source: 'manual'
-			});
+			}));
 			content = '';
 			pageIndex = 0;
 			query = '';
@@ -158,7 +159,7 @@
 		notice = '';
 		actionError = '';
 		try {
-			await deleteFact(id);
+			await withProfileWrite(() => deleteFact(id));
 			confirmId = undefined;
 			notice = m.app_mem_memory_deleted();
 		} catch {

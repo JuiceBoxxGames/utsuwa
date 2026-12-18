@@ -7,20 +7,32 @@
 	import { localPath } from '$lib/config/links';
 	import { mcpStore } from '$lib/stores/mcp.svelte';
 	import Select from '$lib/components/ui/Select.svelte';
-	import { getLocale, setLocale } from '$lib/paraglide/runtime';
+	import { getLocale, setLocale, type Locale } from '$lib/paraglide/runtime';
+	import { profilesEnabled } from '$lib/profiles/runtime';
+	import { profileManager, profileError } from '$lib/profiles/manager.svelte';
+	import { SwitchFailure } from '$lib/profiles/coordination';
 	import { m } from '$lib/paraglide/messages';
 
 	let { children } = $props();
 	let query = $state('');
-	let locale = $state(getLocale() as 'en' | 'ja' | 'ru');
+	let locale = $state(getLocale());
+	let languageError = $state('');
 	const localeOptions = [
 		{ value: 'en', label: 'English' },
 		{ value: 'ja', label: '日本語' },
 		{ value: 'ru', label: 'Русский' }
 	] as const;
-	function changeLocale(next: 'en' | 'ja' | 'ru') {
-		locale = next;
-		setLocale(next, { reload: true });
+	async function changeLocale(next: Locale) {
+		languageError = '';
+		const current = getLocale();
+		if (next === current) return;
+		try {
+			if (profilesEnabled) await profileManager.changeLanguage(next);
+			else await setLocale(next, { reload: true });
+		} catch (error) {
+			locale = current;
+			languageError = error instanceof SwitchFailure ? profileError(error) : m.app_set_language_failed();
+		}
 	}
 	let searchInput: HTMLInputElement;
 	const navItems = $derived([
@@ -77,7 +89,7 @@
 		</nav>
 		<div class="sidebar-footer">
 			<div class="locale-picker">
-				<Select value={locale} options={localeOptions} onchange={changeLocale} label={m.app_set_language()} />
+				<Select bind:value={locale} options={localeOptions} onchange={changeLocale} label={m.app_set_language()} />
 			</div>
 			<a href={localPath('app')} class="back-button" aria-label={m.app_set_back()}><Icon name="chevron-left" size={16} /><span>{m.app_set_back_to_companion()}</span><kbd>esc</kbd></a>
 		</div>
@@ -86,11 +98,20 @@
 		<header class="settings-topbar" aria-label={m.app_set_settings()}>
 			<span>{m.app_set_settings()}</span><span class="separator">/</span><span class="current-page">{currentPage}</span>
 		</header>
+		{#if languageError}
+			<div class="language-error" role="alert">
+				<span>{languageError}</span>
+				<button type="button" class="btn btn-ghost btn-icon" aria-label={m.app_ui_close()} onclick={() => languageError = ''}>
+					<Icon name="x" size={16} />
+				</button>
+			</div>
+		{/if}
 		<div class="settings-content">{@render children()}</div>
 	</main>
 </div>
 
 <style>
+	.language-error { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0 16px 12px; padding: 8px 12px; border-radius: var(--radius-control); font-size: 13px; color: var(--color-error-text); background: var(--color-error-bg); }
 	.settings-layout { display: flex; height: 100%; min-height: 0; overflow: hidden; background: var(--bg-page); }
 	.sidebar { width: 232px; flex-shrink: 0; display: flex; flex-direction: column; padding: 0 8px 8px; background: var(--t3-sidebar); border-right: 1px solid var(--t3-sidebar-border); }
 	.sidebar-brand { height: 52px; display: flex; align-items: center; gap: 12px; padding: 0 12px; color: var(--t3-sidebar-foreground); font-weight: 600; text-decoration: none; font-size: 14px; }

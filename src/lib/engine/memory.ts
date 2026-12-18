@@ -12,6 +12,7 @@ import {
 	DEFAULT_FACT_CONFIDENCE
 } from '$lib/types/memory';
 import { getMemoryBudget } from './memory-budget';
+import { profileSession } from '../profiles/session.ts';
 import * as memoryStorage from '$lib/services/storage/memory';
 import { embedText, findSimilarFacts, isEmbeddingReady } from '$lib/services/embeddings';
 import { hasCurrentEmbedding } from './embedding-version';
@@ -229,11 +230,13 @@ export async function backfillEmbeddings(
 	let failed = 0;
 
 	for (let i = 0; i < factsWithoutEmbeddings.length; i++) {
+		if (profileSession.paused) break;
 		const fact = factsWithoutEmbeddings[i];
 		if (fact.id === undefined) continue;
 
 		try {
 			const embedding = await embedText(fact.content);
+			if (profileSession.paused) break;
 			if (embedding) {
 				await memoryStorage.updateFactEmbedding(fact.id, embedding);
 				success++;

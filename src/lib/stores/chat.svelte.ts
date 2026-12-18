@@ -14,6 +14,10 @@ export interface Message {
 
 function createChatStore() {
 	let messages = $state<Message[]>([]);
+	// Previous bubbles only belong to the panel. The prompt builder already
+	// gets saved turns from working memory and must not send them twice.
+	let previous = $state.raw<Message[]>([]);
+	const transcript = $derived([...previous, ...messages.filter(m => m.role !== 'system')]);
 	let isLoading = $state(false);
 	let error = $state<string | null>(null);
 
@@ -68,10 +72,13 @@ function createChatStore() {
 	}
 
 	function clearMessages() {
+		previous = [];
 		messages = [];
 	}
 
 	return {
+		get transcript() { return transcript; },
+		restoreTranscript(history: Message[]) { previous = history; },
 		get messages() {
 			return messages;
 		},

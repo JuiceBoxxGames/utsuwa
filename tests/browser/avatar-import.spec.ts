@@ -34,9 +34,10 @@ test('a late thumbnail cannot restore a deleted preview or replace a second impo
 		const { vrmGalleryStore: gallery } = await import(/* @vite-ignore */ path);
 		await gallery.whenReady();
 		const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jD1sAAAAASUVORK5CYII=';
-		await gallery.addModel(new File([], 'First.vrm'), png);
+		const model = await (await fetch('/models/Vita.vrm')).blob();
+		await gallery.addModel(new File([model], 'First.vrm'), png);
 		const first = gallery.models.at(-1).id;
-		await gallery.addModel(new File([], 'Second.vrm'), png);
+		await gallery.addModel(new File([model], 'Second.vrm'), png);
 		const removing = gallery.removeModel(first);
 		const gone = !gallery.models.some((model: { id: string }) => model.id === first);
 		await gallery.setModelPreview(first, 'during removal');

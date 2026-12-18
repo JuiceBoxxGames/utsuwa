@@ -1,9 +1,10 @@
 import { browser } from '$app/environment';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import localforage from 'localforage';
-import { isTauri } from '$lib/services/platform/platform';
+import { profilesEnabled, profileSession, withProfileWrite } from '$lib/profiles/runtime';
+import { m } from '$lib/paraglide/messages';
 import { createTempVrmStoreIntegration } from '$lib/utils/temp-vrm-store';
-import { isQuotaError, STORAGE_FULL_MESSAGE } from '$lib/services/storage/quota';
+import { isQuotaError } from '$lib/services/storage/quota';
 
 export interface VrmModel {
 	id: string;
@@ -21,7 +22,7 @@ const DEFAULT_MODELS: VrmModel[] = [
 		id: 'default-sample-b',
 		name: 'Tsuki',
 		url: '/models/AvatarSample_B.vrm',
-		previewUrl: undefined,
+		previewUrl: '/models/AvatarSample_B.webp',
 		isDefault: true,
 		createdAt: 0
 	},
@@ -29,7 +30,7 @@ const DEFAULT_MODELS: VrmModel[] = [
 		id: 'default-vita',
 		name: 'Yuki',
 		url: '/models/Vita.vrm',
-		previewUrl: undefined,
+		previewUrl: '/models/Vita.webp',
 		isDefault: true,
 		createdAt: 0
 	},
@@ -37,11 +38,15 @@ const DEFAULT_MODELS: VrmModel[] = [
 		id: 'default-victoria',
 		name: 'Momo',
 		url: '/models/Victoria_Rubin.vrm',
-		previewUrl: undefined,
+		previewUrl: '/models/Victoria_Rubin.webp',
 		isDefault: true,
 		createdAt: 0
 	}
 ];
+
+export function bundledPortrait(id: string) {
+	return DEFAULT_MODELS.find(model => model.id === id)?.previewUrl;
+}
 
 // Bumped when thumbnail generation changes so stale previews regenerate
 const PREVIEW_KEY_PREFIX = 'model-preview-v2-';
@@ -103,45 +108,35 @@ function createVrmGalleryStore() {
 		}
 	};
 
-	// Guard against saveToStorage running before init completes
-	let storageReady = false;
-	let saveBlockedDuringInit = false;
-	// Lets consumers wait for init so they don't act on pre-restore state
-	let readyResolve: (() => void) | null = null;
-	const ready = new Promise<void>((resolve) => {
-		readyResolve = resolve;
-	});
-	// Prevents re-emitting sync events when handling incoming ones
-	let isSyncing = false;
-	// Held so the handler can be released (HMR re-runs this module in dev;
-	// without it each run would stack another duplicate listener)
-	let modelChangedUnlisten: Promise<(() => void) | undefined> | null = null;
+	let storageError = $state(false);
+	let readyResolve: () => void;
+	const ready = new Promise<void>(resolve => { readyResolve = resolve; });
+	const changes = profilesEnabled && typeof BroadcastChannel !== 'undefined'
+		? new BroadcastChannel(STORAGE_INVENTORY.broadcast.avatar) : null;
+	const onBaseChange = new Set<() => void>();
 
-	// Initialize from storage (may override defaults with saved values)
-	if (browser) {
-		initFromStorage();
-
-		// Sync model changes from other Tauri windows
-		if (isTauri()) {
-			modelChangedUnlisten = import('@tauri-apps/api/event').then(({ listen }) =>
-				listen('vrm:model-changed', async () => {
-					// Drop events that arrive while a sync is already running
-					if (isSyncing) return;
-					isSyncing = true;
-					try {
-						await syncActiveModel();
-					} finally {
-						isSyncing = false;
-					}
-				})
-			);
+	function select(model: VrmModel) {
+		if (activeModelId !== model.id) {
+			for (const reset of onBaseChange) reset();
 		}
+		activeModelId = model.id;
+		modelUrl = model.url;
+	}
 
-		if (import.meta.hot) {
-			import.meta.hot.dispose(() => {
-				modelChangedUnlisten?.then((unlisten) => unlisten?.());
-				modelChangedUnlisten = null;
-			});
+	if (browser) {
+		void initFromStorage().finally(() => readyResolve());
+		if (changes) {
+			let sync = ready;
+			changes.onmessage = () => {
+				sync = sync.then(async () => {
+					if (tempModelActive || profileSession.paused) return;
+					const saved = await vrmStorage?.getItem<string>('active-model-id');
+					const model = models.find(model => model.id === saved);
+					if (model) select(model);
+					else await initFromStorage();
+				}).catch(() => { storageError = true; });
+			};
+			import.meta.hot?.dispose(() => changes.close());
 		}
 	}
 
@@ -168,7 +163,7 @@ function createVrmGalleryStore() {
 							url: URL.createObjectURL(blob)
 						});
 					}
-					// If blob is missing, skip this model (unrecoverable)
+					else storageError = true;
 				});
 
 				models = [...DEFAULT_MODELS, ...restored];
@@ -176,7 +171,7 @@ function createVrmGalleryStore() {
 
 			// Restore preview thumbnails for all models (also concurrent)
 			const previews = await Promise.all(
-				models.map((model) => vrmStorage?.getItem<string>(`${PREVIEW_KEY_PREFIX}${model.id}`))
+				models.map(model => model.isDefault ? null : vrmStorage?.getItem<string>(PREVIEW_KEY_PREFIX + model.id))
 			);
 			models = models.map((model, i) =>
 				previews[i] ? { ...model, previewUrl: previews[i] } : model
@@ -184,20 +179,10 @@ function createVrmGalleryStore() {
 
 			// Load active model ID
 			const savedActiveId = await vrmStorage?.getItem<string>('active-model-id');
-			if (savedActiveId) {
-				const activeModel = models.find((m) => m.id === savedActiveId);
-				if (activeModel) {
-					activeModelId = savedActiveId;
-					modelUrl = activeModel.url;
-				} else {
-					activeModelId = DEFAULT_MODELS[0].id;
-					modelUrl = DEFAULT_MODELS[0].url;
-					await vrmStorage?.removeItem('active-model-id');
-				}
-			} else {
-				activeModelId = DEFAULT_MODELS[0].id;
-				modelUrl = DEFAULT_MODELS[0].url;
-			}
+			const activeModel = models.find(model => model.id === savedActiveId);
+			// Retain the original ID and list if a file is temporarily unavailable.
+			if (savedActiveId && !activeModel) storageError = true;
+			select(activeModel ?? DEFAULT_MODELS[0]);
 
 			// A re-init (syncActiveModel) rebuilt every blob URL; free the old ones
 			// now that modelUrl points at the new list
@@ -205,131 +190,64 @@ function createVrmGalleryStore() {
 				if (url.startsWith('blob:') && !models.some((m) => m.url === url)) URL.revokeObjectURL(url);
 			}
 		} catch (e) {
-			console.error('Failed to load VRM storage:', e);
-			activeModelId = DEFAULT_MODELS[0].id;
-			modelUrl = DEFAULT_MODELS[0].url;
+			storageError = true;
+			if (!modelUrl) select(DEFAULT_MODELS[0]);
 		}
-		storageReady = true;
-		readyResolve?.();
-		// Flush any saves that were blocked during init. Skipped otherwise so a
-		// fresh or just-cleared device doesn't write defaults on every boot.
-		if (saveBlockedDuringInit) await saveToStorage();
 	}
 
-	async function saveToStorage() {
-		if (!storageReady) saveBlockedDuringInit = true;
-		if (!vrmStorage || !storageReady || !tempVrm.canSave(tempState)) return;
-		try {
-			// Save custom models (not defaults); strip blob URLs since they're ephemeral
-			const customModels = models
-				.filter((m) => !m.isDefault)
-				.map(({ url, previewUrl, ...rest }) => rest);
-			await vrmStorage.setItem('model-list', customModels);
-			await vrmStorage.setItem('active-model-id', activeModelId);
-		} catch (e) {
-			console.error('Failed to save VRM storage:', e);
-		}
+	async function saveModels(items: VrmModel[]) {
+		if (!vrmStorage || storageError || !tempVrm.canSave(tempState)) throw new Error(m.app_ui_couldnt_add_model());
+		const custom = items.filter(model => !model.isDefault).map(({ url, previewUrl, ...rest }) => rest);
+		await vrmStorage.setItem('model-list', custom);
 	}
 
 	async function setActiveModel(id: string) {
-		const model = models.find((m) => m.id === id);
-		if (model) {
-			activeModelId = id;
-			modelUrl = model.url;
-			await saveToStorage();
-			broadcastModelChange();
-		}
-	}
-
-	async function broadcastModelChange() {
-		if (!isTauri() || isSyncing) return;
-		const { emit } = await import('@tauri-apps/api/event');
-		emit('vrm:model-changed');
-	}
-
-	async function syncActiveModel() {
-		if (!storageReady || tempModelActive) return;
-		const savedActiveId = await vrmStorage?.getItem<string>('active-model-id');
-		if (!savedActiveId || savedActiveId === activeModelId) return;
-
-		// Check if model exists in our list already
-		const model = models.find((m) => m.id === savedActiveId);
-		if (model) {
-			activeModelId = savedActiveId;
-			modelUrl = model.url;
-		} else {
-			// New custom model added in another window: full re-init
-			await initFromStorage();
-		}
+		await ready;
+		const model = models.find(m => m.id === id);
+		if (!model || !vrmStorage || !tempVrm.canSave(tempState)) return;
+		await vrmStorage.setItem('active-model-id', id);
+		select(model);
+		changes?.postMessage(null);
 	}
 
 	async function addModel(file: File, previewDataUrl?: string): Promise<void> {
-		const id = `custom-${Date.now()}-${Math.random().toString(36).slice(2, 9)}`;
-		const name = file.name.replace(/\.vrm$/i, '');
-
-		// Store the file blob
-		const blob = new Blob([await file.arrayBuffer()], { type: 'model/vrm' });
-		try {
-			await vrmStorage?.setItem(`model-blob-${id}`, blob);
-		} catch (e) {
-			throw isQuotaError(e) ? new Error(STORAGE_FULL_MESSAGE, { cause: e }) : e;
-		}
-
-		// Create blob URL for immediate use
-		const url = URL.createObjectURL(blob);
-
-		const newModel: VrmModel = {
-			id,
-			name,
-			url,
-			previewUrl: previewDataUrl,
-			isDefault: false,
-			createdAt: Date.now()
+		await ready;
+		if (!vrmStorage || storageError) throw new Error(m.app_ui_couldnt_add_model());
+		const { inspectVrm } = await import('$lib/utils/vrm-import');
+		const { preview } = await inspectVrm(file);
+		const id = 'custom-' + crypto.randomUUID();
+		const blob = file.slice(0, file.size, 'model/vrm');
+		const item = {
+			id, name: file.name.replace(/\.vrm$/i, ''), url: URL.createObjectURL(blob),
+			previewUrl: previewDataUrl || preview, isDefault: false, createdAt: Date.now()
 		};
-
-		models = [...models, newModel];
-		await saveToStorage();
-
-		if (previewDataUrl) {
-			await vrmStorage?.setItem(`${PREVIEW_KEY_PREFIX}${id}`, previewDataUrl);
-		} else {
-			// The scene may be in another window, or never load this model at all.
-			// Don't block the import on a best-effort preview.
-			void generateImportPreview(id, url).catch((error) => {
-				console.warn('Could not save avatar thumbnail:', error);
-			});
-		}
-	}
-
-	async function generateImportPreview(id: string, url: string) {
-		const { generateVrmThumbnail } = await import('$lib/utils/vrm-thumbnail');
-		const thumbnail = await generateVrmThumbnail(url);
-		if (thumbnail && models.some((m) => m.id === id && !m.previewUrl)) {
-			await setModelPreview(id, thumbnail);
+		try {
+			await vrmStorage.setItem(`model-blob-${id}`, blob);
+			if (item.previewUrl) await vrmStorage.setItem(PREVIEW_KEY_PREFIX + id, item.previewUrl);
+			await saveModels([...models, item]);
+			models = [...models, item];
+		} catch (error) {
+			URL.revokeObjectURL(item.url);
+			await Promise.allSettled([vrmStorage.removeItem('model-blob-' + id), vrmStorage.removeItem(PREVIEW_KEY_PREFIX + id)]);
+			throw isQuotaError(error) ? new Error(m.app_storage_full(), { cause: error }) : error;
 		}
 	}
 
 	async function removeModel(id: string): Promise<void> {
-		const model = models.find((m) => m.id === id);
-		if (!model || model.isDefault) return;
-
-		// Revoke blob URL to free memory
-		if (model.url.startsWith('blob:')) {
-			URL.revokeObjectURL(model.url);
+		const model = models.find(m => m.id === id);
+		if (!model || model.isDefault || !vrmStorage) return;
+		const before = models;
+		models = models.filter(m => m.id !== id);
+		try {
+			if (activeModelId === id) await setActiveModel(DEFAULT_MODELS[0].id);
+			await saveModels(models);
+		} catch (error) {
+			models = before;
+			throw error;
 		}
-
-		// A thumbnail can finish while storage deletes the blob and preview.
-		// Stop accepting updates for this model before the first await.
-		models = models.filter((m) => m.id !== id);
-
-		// If this was the active model, switch to default
-		if (activeModelId === id) {
-			await setActiveModel(DEFAULT_MODELS[0].id);
-		}
-
-		await vrmStorage?.removeItem(`model-blob-${id}`);
-		await vrmStorage?.removeItem(`${PREVIEW_KEY_PREFIX}${id}`);
-		await saveToStorage();
+		URL.revokeObjectURL(model.url);
+		await vrmStorage.removeItem('model-blob-' + id);
+		await vrmStorage.removeItem(PREVIEW_KEY_PREFIX + id);
 	}
 
 	function getActiveModel(): VrmModel | null {
@@ -337,7 +255,7 @@ function createVrmGalleryStore() {
 	}
 
 	async function setModelPreview(modelId: string | null, previewDataUrl: string): Promise<void> {
-		if (!modelId) return;
+		if (!modelId || profileSession.paused || storageError) return;
 
 		// Update in models array
 		const modelIndex = models.findIndex((m) => m.id === modelId);
@@ -347,7 +265,8 @@ function createVrmGalleryStore() {
 		models = [...models];
 
 		// Save to storage for all models (including defaults) so thumbnails persist
-		await vrmStorage?.setItem(`${PREVIEW_KEY_PREFIX}${modelId}`, previewDataUrl);
+		try { await vrmStorage?.setItem(PREVIEW_KEY_PREFIX + modelId, previewDataUrl); }
+		catch { /* The preview can be regenerated without changing the model. */ }
 	}
 
 	return {
@@ -369,9 +288,14 @@ function createVrmGalleryStore() {
 		get tempModelLoadError() {
 			return tempModelLoadError;
 		},
-		setActiveModel,
-		addModel,
-		removeModel,
+		get storageError() { return storageError; },
+		onBaseChange(listener: () => void) {
+			onBaseChange.add(listener);
+			return () => onBaseChange.delete(listener);
+		},
+		setActiveModel: (id: string) => withProfileWrite(() => setActiveModel(id)),
+		addModel: (file: File, preview?: string) => withProfileWrite(() => addModel(file, preview)),
+		removeModel: (id: string) => withProfileWrite(() => removeModel(id)),
 		getActiveModel,
 		setModelPreview,
 		// Use vrmStore.loadTempModel / restoreOriginalModel; they also reset runtime state

@@ -1,3 +1,5 @@
+import { profilesEnabled } from '$lib/profiles/runtime';
+import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import type { PreparedImage } from '$lib/services/storage/keepsakes';
 
 export interface PendingPhoto {
@@ -12,6 +14,14 @@ export interface PendingPhoto {
  */
 function createChatDraftStore() {
 	let draft = $state('');
+	if (profilesEnabled) {
+		try { draft = sessionStorage.getItem(STORAGE_INVENTORY.sessionDraft) ?? ''; } catch { /* checked again before switching */ }
+	}
+	function rememberDraft() {
+		if (!profilesEnabled) return;
+		if (draft) sessionStorage.setItem(STORAGE_INVENTORY.sessionDraft, draft);
+		else sessionStorage.removeItem(STORAGE_INVENTORY.sessionDraft);
+	}
 	let pending = $state<PendingPhoto[]>([]);
 	// Files are being dragged over the app; whichever input surface is visible
 	// (floating bar or chat window) shows the drop affordance
@@ -39,6 +49,7 @@ function createChatDraftStore() {
 		pending.forEach((p) => URL.revokeObjectURL(p.url));
 		pending = [];
 		draft = '';
+		try { rememberDraft(); } catch { /* do not block sending */ }
 		return { text, images };
 	}
 
@@ -55,6 +66,7 @@ function createChatDraftStore() {
 		get dropActive() {
 			return dropActive;
 		},
+		rememberDraft,
 		setDropActive,
 		addPending,
 		removePending,

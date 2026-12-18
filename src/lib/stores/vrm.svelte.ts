@@ -9,6 +9,7 @@ import type { Emotion } from '$lib/types/character';
 function createVrmStore() {
 	let vrm = $state<VRM | null>(null);
 	let isLoading = $state(false);
+	let swapping = $state(false);
 	let error = $state<string | null>(null);
 
 	// Available expressions on current model (persists across navigation)
@@ -165,6 +166,8 @@ function createVrmStore() {
 		get vrm() {
 			return vrm;
 		},
+		get swapping() { return swapping; },
+		setSwapping(value: boolean) { swapping = value; },
 		get isLoading() {
 			return isLoading;
 		},

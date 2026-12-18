@@ -1,3 +1,4 @@
+mod recovery;
 use tauri::Manager;
 
 #[tauri::command]
@@ -51,7 +52,12 @@ pub fn run() {
     builder
         .invoke_handler(tauri::generate_handler![
             show_overlay,
-            toggle_overlay
+            toggle_overlay,
+            recovery::profile_backup_write,
+            recovery::profile_backup_read,
+            recovery::profile_backup_finish,
+            recovery::profile_backup_list,
+            recovery::profile_backup_remove
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

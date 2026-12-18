@@ -531,7 +531,7 @@ User sends message
 
 ## Storage
 
-All data is stored on the device in IndexedDB through Dexie (`src/lib/db/index.ts`).
+All data is stored on the device in IndexedDB through Dexie (`src/lib/db/database.ts`).
 
 ### Database Schema
 

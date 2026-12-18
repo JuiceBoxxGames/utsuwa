@@ -140,6 +140,8 @@ export interface StateUpdates {
 	triggeredEvent?: string;
 	// Animation library id she wants to perform this reply
 	action?: string;
+	/** Session-only wardrobe request, never persisted as part of the persona. */
+	look?: string;
 	expression?: Emotion;
 }
 

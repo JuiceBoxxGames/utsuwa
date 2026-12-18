@@ -74,14 +74,13 @@ export async function waitForHydration(page: Page, waitForAvatar = true) {
 					// Kit reads its app version from a global the Vite client defines. Importing a
 					// store before that client runs poisons $app/environment for the whole page.
 					if (!('__SVELTEKIT_APP_VERSION__' in globalThis)) return false;
+					// Wait for the app to finish selecting a companion before importing its stores.
+					const app = document.querySelector<HTMLElement>('.app, .overlay-app');
+					if (!app?.style.height) return false;
 					const path = '/src/lib/stores/modules.svelte.ts';
 					if (!(await import(/* @vite-ignore */ path)).modulesStore.getModuleState('speech')) {
 						return false;
 					}
-					// Module registration precedes hydration. The layout sets its inline
-					// height on mount, after child event handlers have been attached.
-					const app = document.querySelector<HTMLElement>('.app, .overlay-app');
-					if (app && !app.style.height) return false;
 					if (hasAvatar) {
 						// Software renderers compile the avatar during its first frame.
 						// Finish startup before timing clicks, focus, or navigation.

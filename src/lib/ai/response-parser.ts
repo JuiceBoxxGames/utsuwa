@@ -29,19 +29,20 @@ interface LLMStateOutput {
 	new_inside_joke?: string | null;
 	triggered_event?: string | null;
 	action?: string | null;
+	look?: string | null;
 	expression?: string | null;
 	image_search?: string | null;
 	image_page?: number | null;
 	close_images?: boolean | null;
 }
 
-// Animation ids the model may name in "action"; the library checks it exists
-const ACTION_ID = /^[a-z0-9_-]{1,64}$/i;
+// Animation and look IDs share the same syntax. Each library checks access.
+const ASSET_ID = /^[a-z0-9_-]{1,64}$/i;
 
-function normalizeAction(value: unknown): string | undefined {
+function normalizeAssetId(value: unknown): string | undefined {
 	if (typeof value !== 'string') return undefined;
 	const id = value.trim().toLowerCase();
-	return ACTION_ID.test(id) ? id : undefined;
+	return ASSET_ID.test(id) ? id : undefined;
 }
 
 // Valid emotions for validation
@@ -133,7 +134,7 @@ function cutHallucinatedTurn(text: string, companionName?: string): string {
 
 // JSON objects we care about carry at least one of these keys.
 const STATE_KEY_RE =
-	/"(?:mood_change|affection_delta|trust_delta|intimacy_delta|comfort_delta|respect_delta|new_memory|image_search|image_page|close_images)"/;
+	/"(?:mood_change|affection_delta|trust_delta|intimacy_delta|comfort_delta|respect_delta|new_memory|look|image_search|image_page|close_images)"/;
 
 // Reasoning models (R1-style) emit a scratchpad before the answer. Strip it so
 // the trace never reaches the chat bubble or the JSON parser. Handles the
@@ -320,8 +321,10 @@ function convertLLMOutput(output: LLMStateOutput): Partial<StateUpdates> {
 		updates.triggeredEvent = output.triggered_event.trim();
 	}
 
-	const action = normalizeAction(output.action);
+	const action = normalizeAssetId(output.action);
 	if (action) updates.action = action;
+	const look = normalizeAssetId(output.look);
+	if (look) updates.look = look;
 	// neutral is no reaction at all, so it never flashes
 	const expression = typeof output.expression === 'string' ? normalizeEmotion(output.expression) : null;
 	if (expression && expression !== 'neutral') {
@@ -396,7 +399,7 @@ function cleanDialogue(text: string, companionName?: string): string {
 	cleaned = stripTruncatedStateBlock(cleaned);
 
 	// Remove any leftover (closed) JSON-like content
-	cleaned = cleaned.replace(/\{[^}]*"(?:mood|delta|emotion|action|expression)[^}]*\}/gi, '');
+	cleaned = cleaned.replace(/\{[^}]*"(?:mood|delta|emotion|action|look|expression)[^}]*\}/gi, '');
 
 	// Markdown bold is emphasis, not an action: keep the words
 	cleaned = cleaned.replace(/\*\*([^*\n]+)\*\*/g, '$1');
@@ -494,8 +497,13 @@ export function validateStateUpdates(updates: Partial<StateUpdates>): {
 		sanitized.triggeredEvent = updates.triggeredEvent;
 	}
 
+	if (updates.look !== undefined) {
+		const look = normalizeAssetId(updates.look);
+		if (look) sanitized.look = look;
+		else warnings.push('Invalid look ID');
+	}
 	if (updates.action !== undefined) {
-		const action = normalizeAction(updates.action);
+		const action = normalizeAssetId(updates.action);
 		if (action) sanitized.action = action;
 		else warnings.push(`Invalid action: ${updates.action}`);
 	}

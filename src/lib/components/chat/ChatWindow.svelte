@@ -36,7 +36,7 @@
 	// Auto-scroll whenever messages change or typing state changes.
 	// requestAnimationFrame collapses rapid streaming chunks into one smooth scroll.
 	$effect(() => {
-		const _msgs = chatStore.messages.length;
+		const _msgs = chatStore.transcript.length;
 		const _typing = isTyping;
 		if (open && messagesEl) {
 			if (scrollRaf) cancelAnimationFrame(scrollRaf);
@@ -61,7 +61,7 @@
 	);
 
 	// System messages are kept for LLM context but not shown in the visible history
-	const visibleMessages = $derived(chatStore.messages.filter((m) => m.role !== 'system'));
+	const visibleMessages = $derived(chatStore.transcript);
 
 	const revealCadenceMs = $derived(REVEAL_SPEED_MS[displayStore.textRevealSpeed]);
 

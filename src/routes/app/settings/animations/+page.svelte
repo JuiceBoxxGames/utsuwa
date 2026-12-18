@@ -6,6 +6,7 @@
 	import { animationLibraryStore } from '$lib/stores/animation-library.svelte';
 	import { BUILTIN_IDLES } from '$lib/stores/animation-library-parser';
 	import { m } from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 
 	let fileInput = $state<HTMLInputElement>();
 	let uploading = $state(false);
@@ -106,10 +107,13 @@
 			<input bind:this={fileInput} type="file" accept=".vrma" hidden onchange={(e) => handleFile(e.currentTarget)} />
 		{/snippet}
 		{#if uploadError}<p class="hint error" role="alert">{uploadError}</p>{/if}
+		{#if animationLibraryStore.missing.length}
+			<p class="hint error" role="alert">{m.app_set_anim_unavailable({ names: new Intl.ListFormat(getLocale()).format(animationLibraryStore.missing) })}</p>
+		{/if}
 		{#each customEntries as entry (entry.id)}
 			<AnimationRow {entry} />
 		{:else}
-			<p class="hint">{m.app_set_no_custom_anim()}</p>
+			{#if !animationLibraryStore.missing.length}<p class="hint">{m.app_set_no_custom_anim()}</p>{/if}
 		{/each}
 	</SettingsSection>
 	<SettingsSection title={m.app_set_builtin_emotes()}>
@@ -121,7 +125,7 @@
 
 <style>
 	.hint { margin: 0; color: var(--text-secondary); }
-	.hint.error { margin-bottom: 12px; color: var(--color-error); }
+	.hint.error { margin-bottom: 12px; color: var(--color-error); overflow-wrap: anywhere; }
 	.page :global(header .btn) { display: inline-flex; align-items: center; gap: 6px; }
 	.pool { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px 16px; max-width: 420px; }
 	.page :global(.thinking-select) { width: 240px; max-width: 100%; }
