@@ -313,3 +313,89 @@ test('a cancelled switch cannot leave a late reminder poll holding the other win
 	await create(page, 'Retry');
 	await ready(page, 'Retry');
 });
+
+test('a failed provider edit blocks switching until it can be saved and stays out of the other companion', async ({ page }) => {
+	await install(page);
+	await create(page, 'Edit retry', true);
+	await ready(page, 'Edit retry');
+	const prior = await readSave(page);
+	await page.evaluate(async () => {
+		const settings = '/src/lib/stores/settings.svelte.ts';
+		const inventory = '/src/lib/db/storage-inventory.ts';
+		const { settingsStore } = await import(/* @vite-ignore */ settings);
+		const { STORAGE_INVENTORY: names } = await import(/* @vite-ignore */ inventory);
+		const write = Storage.prototype.setItem;
+		Storage.prototype.setItem = function (key, value) {
+			if (key === names.localStorage.settings) throw new DOMException('No space', 'QuotaExceededError');
+			write.call(this, key, value);
+		};
+		Object.assign(window, { allowSettings: () => { Storage.prototype.setItem = write; } });
+		settingsStore.setProviderConfig('openai', { apiKey: 'secondary-edit-only' });
+	});
+	await expect(page.getByText(/Some settings haven't saved/)).toBeVisible();
+	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await expect(page.getByText(/Couldn't save your changes/)).toBeVisible();
+	await expect(page.locator('body')).not.toContainText('secondary-edit-only');
+	expect((await readSave(page)).settings).toEqual(prior.settings);
+	await page.evaluate('window.allowSettings()');
+	await page.getByRole('button', { name: 'Try again', exact: true }).click();
+	await expect(page.getByText(/Some settings haven't saved/)).toHaveCount(0);
+	expect((await readSave(page)).settings.providerConfigs.openai.apiKey).toBe('secondary-edit-only');
+	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await ready(page, 'Tsuki');
+	expect((await readSave(page)).settings.providerConfigs.openai.apiKey).toBe('fixture-only');
+	await page.getByRole('button', { name: 'Switch to Edit retry' }).click();
+	await ready(page, 'Edit retry');
+	expect((await readSave(page)).settings.providerConfigs.openai.apiKey).toBe('secondary-edit-only');
+});
+
+test('a new companion can choose a different saved provider and finish chat setup through Settings', async ({ page }) => {
+	await install(page);
+	const initial = await readSave(page);
+	const requests: string[] = [];
+	await page.route('**/api/providers/models', route => route.fulfill({
+		json: { models: [{ id: 'claude-test', name: 'Second companion model' }] }
+	}));
+	await page.route('**/api/chat', async route => {
+		requests.push(route.request().postData()!);
+		await route.fulfill({ contentType: 'text/plain', body: '0:"Hello there."\n' });
+	});
+	await page.getByRole('button', { name: 'Add companion' }).click();
+	const dialog = page.getByRole('dialog', { name: 'New companion' });
+	await dialog.getByLabel('Profile name').fill('Robin');
+	await dialog.getByRole('radio', { name: 'Use a saved provider' }).check();
+	await dialog.getByLabel('Saved connection').click();
+	await page.getByRole('option', { name: 'Anthropic', exact: true }).click();
+	await expect(dialog).not.toContainText('fixture-only');
+	await expect(dialog).not.toContainText('never-share');
+	await dialog.getByRole('button', { name: 'Create and switch' }).click();
+	await ready(page, 'Robin');
+	const robin = await readSave(page);
+	expect(robin.model).toBeNull();
+	expect(robin.settings).toEqual({
+		addedProviders: { anthropic: true }, providerConfigs: { anthropic: { apiKey: 'never-share' } }
+	});
+	await page.getByRole('link', { name: 'Set up chat' }).click();
+	await page.getByRole('switch', { name: 'Chat (LLM)', exact: true }).click();
+	await page.getByText('Select LLM provider...').click();
+	await page.getByRole('menuitem', { name: /Anthropic/ }).click();
+	await expect(page.locator('#llm-api-key')).toHaveValue('never-share');
+	await page.getByRole('button', { name: 'Refresh models' }).click();
+	await expect(page.locator('.model-dropdown-trigger')).toContainText('Second companion model');
+	await page.goto('/app/settings/persona');
+	await ready(page, 'Robin');
+	await expect(page.getByRole('link', { name: 'Set up chat' })).toHaveCount(0);
+	await page.goto('/app');
+	await waitForHydration(page, false);
+	await send(page, 'Hello, Robin.');
+	expect(requests[0]).toContain('never-share');
+	expect(requests[0]).toContain('claude-test');
+	for (const secret of ['fixture-only', 'example.invalid', 'Original private', 'private memory', 'Private MCP']) {
+		expect(requests[0]).not.toContain(secret);
+	}
+	await page.goto('/app/settings/persona');
+	await ready(page, 'Robin');
+	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await ready(page, 'Tsuki');
+	expect(await readSave(page)).toEqual(initial);
+});

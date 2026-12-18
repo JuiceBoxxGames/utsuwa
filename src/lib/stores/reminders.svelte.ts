@@ -1,4 +1,4 @@
-import { profileSession } from '$lib/profiles/runtime';
+import { profileSession, withProfileWrite } from '$lib/profiles/runtime';
 import { pausedReminderIds } from '$lib/profiles/restored-actions';
 import { browser } from '$app/environment';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
@@ -263,8 +263,8 @@ export const reminderStore = {
 	},
 	startPolling,
 	stopPolling,
-	addReminder,
-	deleteReminder,
-	dismissRecentFired,
+	addReminder: (...args: Parameters<typeof addReminder>) => withProfileWrite(() => addReminder(...args)),
+	deleteReminder: (id: number) => withProfileWrite(() => deleteReminder(id)),
+	dismissRecentFired: (id?: number) => withProfileWrite(() => dismissRecentFired(id)),
 	addReminderFiredListener
 };

@@ -77,7 +77,7 @@ export async function inspectProfile(id: string, initial = false) {
 			const { m } = await import('$lib/paraglide/messages');
 			await makeBackup(db, { id, name: m.app_profile_original() });
 			db.close();
-			const { UtsuwaDatabase } = await import('../db');
+			const { UtsuwaDatabase } = await import('../db/database');
 			const upgraded = new UtsuwaDatabase(names);
 			try { await upgraded.open(); } finally { upgraded.close(); }
 			return '';

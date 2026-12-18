@@ -37,7 +37,7 @@
 			>
 				<div class="model-preview">
 					{#if model.previewUrl}
-						<img src={model.previewUrl} alt={model.name} />
+						<img src={model.previewUrl} alt="" />
 					{:else}
 						<Icon name="user" size={24} />
 					{/if}

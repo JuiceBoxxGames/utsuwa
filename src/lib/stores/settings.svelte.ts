@@ -1,6 +1,7 @@
 import { profilesEnabled } from '$lib/profiles/runtime';
 import { ORIGINAL } from '$lib/profiles/catalog';
 import { browser } from '$app/environment';
+import { saveSetting } from '$lib/profiles/pending-settings.svelte';
 import { STORAGE_INVENTORY, DEVICE_HOTKEYS, storageFor } from '$lib/db/storage-inventory';
 import type { ProviderConfig } from '$lib/types';
 import {
@@ -85,7 +86,7 @@ function createSettingsStore() {
 
 	function save() {
 		if (browser) {
-			localStorage.setItem(
+			saveSetting(
 				STORAGE_INVENTORY.localStorage.settings,
 				JSON.stringify({
 					providerConfigs,
@@ -271,7 +272,7 @@ function createSettingsStore() {
 	}
 
 	function saveHotkeys() {
-		if (profilesEnabled) localStorage.setItem(DEVICE_HOTKEYS, JSON.stringify(hotkeys));
+		if (profilesEnabled) saveSetting(DEVICE_HOTKEYS, JSON.stringify(hotkeys));
 		else save();
 	}
 

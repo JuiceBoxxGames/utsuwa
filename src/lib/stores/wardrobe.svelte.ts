@@ -19,7 +19,8 @@ type Signal = { type: 'hello' | 'reload' } |
 function createWardrobe() {
 	const names = STORAGE_INVENTORY;
 	const files = lookFiles(names);
-	const bus = profilesEnabled ? new BroadcastChannel(names.broadcast.wardrobe) : null;
+	const bus = profilesEnabled && typeof BroadcastChannel !== 'undefined'
+		? new BroadcastChannel(names.broadcast.wardrobe) : null;
 	const publish = (message: Signal) => bus?.postMessage(message);
 	let saved = $state.raw<DisplayLook[]>([]);
 	let cooldown = $state(3);

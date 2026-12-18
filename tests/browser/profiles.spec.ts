@@ -6,6 +6,11 @@ test('fresh setup, cancellation and switching preserve A while B is independent'
 	await install(page);
 	const before = await readSave(page);
 	await page.getByRole('button', { name: 'Add companion' }).click();
+	const portraits = page.getByRole('dialog').locator('.avatar img');
+	await expect(portraits).toHaveCount(3);
+	await expect.poll(() => portraits.evaluateAll(images =>
+		images.every(image => (image as HTMLImageElement).naturalWidth === 256)
+	)).toBe(true);
 	await page.getByLabel('Profile name').fill('Discard me');
 	await page.getByRole('button', { name: 'Cancel' }).click();
 	expect(await readSave(page)).toEqual(before);
@@ -29,6 +34,8 @@ test('fresh setup, cancellation and switching preserve A while B is independent'
 	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
 	await ready(page, 'Tsuki');
 	expect(await readSave(page)).toEqual(before);
+	const inactive = page.locator('.companion').filter({ hasText: 'Snow' });
+	await expect(inactive.locator('img')).toHaveAttribute('src', '/models/Vita.webp');
 	await page.getByRole('button', { name: 'Switch to Snow' }).click();
 	await ready(page, 'Snow');
 	expect((await readSave(page)).character[0].name).toBe('Snow B');

@@ -1169,7 +1169,7 @@
 	"app_profile_switch_to": "Switch to {name}",
 	"app_profile_picker": "Switch companion, currently {name}",
 	"app_profile_new": "New companion",
-	"app_profile_new_detail": "Your current companion stays here with their chats, memories and files. We'll verify a local backup before you add your first companion.",
+	"app_profile_new_detail": "Your current companion keeps their chats, memories and files. We'll make and verify a local backup before adding another companion.",
 	"app_profile_label": "Profile name",
 	"app_profile_provider": "AI provider",
 	"app_profile_fresh": "Start fresh",
@@ -1247,5 +1247,7 @@
 	"app_profile_paused_detail": "These reminders are paused so the copy won't repeat a task. Resume only the ones you still need. Past reminders stay paused.",
 	"app_profile_resume_reminder": "Resume",
 	"app_profile_reminder_failed": "Couldn't update the restored reminders. Try again.",
-	"app_profile_past_reminder": "This reminder has already passed. Set a new one in chat."
+	"app_profile_past_reminder": "This reminder has already passed. Set a new one in chat.",
+	"app_profile_settings_unsaved": "Some settings haven't saved. Keep this window open and retry before switching.",
+	"app_profile_setup_chat": "Set up chat"
 }

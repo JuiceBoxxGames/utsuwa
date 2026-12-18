@@ -18,7 +18,8 @@
 	let selected = $state('');
 	let error = $state('');
 	const models = $derived(vrmGalleryStore.models.filter(model => model.isDefault));
-	const providers = $derived(LLM_PROVIDERS.filter(provider => settingsStore.getConfiguredProviders('llm').includes(provider.id)));
+	const configured = $derived(settingsStore.getConfiguredProviders('llm'));
+	const providers = $derived(LLM_PROVIDERS.filter(provider => configured.includes(provider.id)));
 	const provider = $derived(providers.find(p => p.id === selected) ?? providers[0]);
 	const connection = $derived(provider ? settingsStore.getProviderConfig(provider.id) : {});
 	const endpoint = $derived.by(() => {

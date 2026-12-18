@@ -16,6 +16,7 @@
 	import { displayStore, CAMERA_LIMITS } from '$lib/stores/display.svelte';
 	import { vrmStore } from '$lib/stores/vrm.svelte';
 	import { loadPoseManifest, type PoseEntry } from '$lib/services/poses';
+	import { withProfileWrite } from '$lib/profiles/session';
 	import { keepImage } from '$lib/services/storage/keepsakes';
 	import { saveToDownloads } from '$lib/utils/save-to-downloads';
 	import { BACKGROUND_PRESETS, presetSwatch } from '$lib/services/scene-backgrounds';
@@ -139,7 +140,11 @@
 		photomodeStore.requestReframe();
 	}
 
-	async function takePhoto(scale: number) {
+	function takePhoto(scale: number) {
+		return withProfileWrite(() => capturePhoto(scale));
+	}
+
+	async function capturePhoto(scale: number) {
 		if (capturing) return;
 		capturing = true;
 		try {

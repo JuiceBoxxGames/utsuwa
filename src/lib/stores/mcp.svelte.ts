@@ -5,6 +5,7 @@
  * always available.
  */
 import { browser } from '$app/environment';
+import { saveSetting } from '$lib/profiles/pending-settings.svelte';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import type {
 	ImageSearchToolSelection,
@@ -45,14 +46,14 @@ function loadSaved(): McpServerConfig[] {
 }
 
 function persist(next: McpServerConfig[]) {
-	if (browser) localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+	if (browser) saveSetting(STORAGE_KEY, JSON.stringify(next));
 }
 
 function persistImageSearchTool(next: ImageSearchToolSelection | null) {
 	if (!browser) return;
 	const raw = serializeImageSearchTool(next);
-	if (raw) localStorage.setItem(IMAGE_SEARCH_KEY, raw);
-	else localStorage.removeItem(IMAGE_SEARCH_KEY);
+	if (raw) saveSetting(IMAGE_SEARCH_KEY, raw);
+	else saveSetting(IMAGE_SEARCH_KEY, null);
 }
 
 // The app and the desktop overlay are separate webviews with one localStorage.

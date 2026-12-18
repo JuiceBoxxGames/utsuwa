@@ -270,7 +270,7 @@ Local backups include settings and credentials. The desktop app writes authentic
 
 ### Storage layer
 
-**Dexie** (`src/lib/db/index.ts`, database `utsuwa-db`, schema version 6):
+**Dexie** (`src/lib/db/database.ts`, database `utsuwa-db`, schema version 6):
 
 | Table | Contents |
 |-------|----------|

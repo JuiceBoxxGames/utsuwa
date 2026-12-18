@@ -67,6 +67,8 @@ After you update, your existing companion keeps the same storage. Open **Setting
 - **Start fresh** leaves the new companion without a provider. Set one up under **LLM Model**.
 - **Use a saved provider** copies one connection from the active companion, including its key and endpoint. Both profiles can incur charges on the same provider account. Choose a model separately. Editing the connection in one profile leaves the other unchanged.
 
+Choose **Set up chat** under the new companion's name to open **LLM Model**. Turn on **Chat (LLM)**, select your provider and choose a model. If you copied a connection, select that provider to use the saved key and endpoint.
+
 Use **Switch** in Character settings or the companion button in the main window or overlay. Both windows reload together. Finish any reply, recording or upload first, and send or remove attached photos. Only the active companion checks reminders. You may see missed reminders when you switch back.
 
 Each companion has separate chats, memories, relationship progress, prompts, providers, voice settings, files, wardrobe and MCP permissions. Language, theme, shortcuts and window placement apply to the device. Anyone with access to the same desktop account can open the other companions and local backups.

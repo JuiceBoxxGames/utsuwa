@@ -21,6 +21,7 @@ import { beginDataChange, commitDirectory, readDirectory } from './directory';
 import { discardProfile, stageProfile, type NewProfile } from './data';
 import { makeBackup } from './backup';
 import { rememberTranscript, restoreTranscript } from './transcript';
+import { pendingSettings } from './pending-settings.svelte';
 import { profilesEnabled, profileSession } from './runtime';
 
 const errors: Record<Failure, () => string> = {
@@ -58,10 +59,12 @@ async function pause(remote: boolean) {
 		throw new SwitchFailure('busy');
 	}
 	if (chatDraftStore.pending.length) throw new SwitchFailure('photos');
-	profileSession.paused = busy = true;
 	if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+	if (profileSession.pending) throw new SwitchFailure('busy');
+	profileSession.paused = busy = true;
 	document.body.inert = true;
 	try {
+		pendingSettings.retry();
 		chatDraftStore.rememberDraft();
 		await flushPendingTurns();
 		await transcriptReady;

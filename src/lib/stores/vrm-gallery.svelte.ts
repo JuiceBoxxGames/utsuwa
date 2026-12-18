@@ -22,7 +22,7 @@ const DEFAULT_MODELS: VrmModel[] = [
 		id: 'default-sample-b',
 		name: 'Tsuki',
 		url: '/models/AvatarSample_B.vrm',
-		previewUrl: undefined,
+		previewUrl: '/models/AvatarSample_B.webp',
 		isDefault: true,
 		createdAt: 0
 	},
@@ -30,7 +30,7 @@ const DEFAULT_MODELS: VrmModel[] = [
 		id: 'default-vita',
 		name: 'Yuki',
 		url: '/models/Vita.vrm',
-		previewUrl: undefined,
+		previewUrl: '/models/Vita.webp',
 		isDefault: true,
 		createdAt: 0
 	},
@@ -38,11 +38,15 @@ const DEFAULT_MODELS: VrmModel[] = [
 		id: 'default-victoria',
 		name: 'Momo',
 		url: '/models/Victoria_Rubin.vrm',
-		previewUrl: undefined,
+		previewUrl: '/models/Victoria_Rubin.webp',
 		isDefault: true,
 		createdAt: 0
 	}
 ];
+
+export function bundledPortrait(id: string) {
+	return DEFAULT_MODELS.find(model => model.id === id)?.previewUrl;
+}
 
 // Bumped when thumbnail generation changes so stale previews regenerate
 const PREVIEW_KEY_PREFIX = 'model-preview-v2-';
@@ -107,7 +111,8 @@ function createVrmGalleryStore() {
 	let storageError = $state(false);
 	let readyResolve: () => void;
 	const ready = new Promise<void>(resolve => { readyResolve = resolve; });
-	const changes = profilesEnabled ? new BroadcastChannel(STORAGE_INVENTORY.broadcast.avatar) : null;
+	const changes = profilesEnabled && typeof BroadcastChannel !== 'undefined'
+		? new BroadcastChannel(STORAGE_INVENTORY.broadcast.avatar) : null;
 	const onBaseChange = new Set<() => void>();
 
 	function select(model: VrmModel) {
@@ -166,7 +171,7 @@ function createVrmGalleryStore() {
 
 			// Restore preview thumbnails for all models (also concurrent)
 			const previews = await Promise.all(
-				models.map((model) => vrmStorage?.getItem<string>(`${PREVIEW_KEY_PREFIX}${model.id}`))
+				models.map(model => model.isDefault ? null : vrmStorage?.getItem<string>(PREVIEW_KEY_PREFIX + model.id))
 			);
 			models = models.map((model, i) =>
 				previews[i] ? { ...model, previewUrl: previews[i] } : model

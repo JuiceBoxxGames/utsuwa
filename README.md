@@ -295,7 +295,7 @@ Use **Wardrobe > Add look** below the gallery to give the same avatar another ou
 
 #### Companion profiles on desktop
 
-Open **Settings > Character > Companions > Add companion**. New companions start with an empty history and no provider. You can copy a single saved provider connection during setup. Choose a model separately. The app verifies a local backup before adding your first extra companion.
+Open **Settings > Character > Companions > Add companion**. New companions start with an empty history and no provider. You can copy a single saved provider connection during setup. Choose **Set up chat** under the new companion's name to pick a model. The app verifies a local backup before adding your first extra companion.
 
 #### Backups and transfers
 

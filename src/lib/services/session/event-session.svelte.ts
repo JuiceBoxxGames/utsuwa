@@ -1,4 +1,5 @@
 import { characterStore } from '$lib/stores/character.svelte';
+import { withProfileWrite } from '$lib/profiles/session';
 import { eventsApi } from '$lib/engine/events';
 import { completionMarkers } from '$lib/engine/event-completion';
 import { canGenerateMoment, generateMoment } from '$lib/services/events/moment-generator';
@@ -49,13 +50,11 @@ export function createEventSession() {
 		}
 
 		// Then record the durable history entry (also carries cooldown timestamps).
-		eventsApi
-			.recordCompletedEvent(
-				event,
-				choiceIndex,
-				choiceIndex !== undefined ? `Choice ${choiceIndex + 1}` : undefined
-			)
-			.catch((e) => console.error('Failed to record event completion:', e));
+		void withProfileWrite(() => eventsApi.recordCompletedEvent(
+			event,
+			choiceIndex,
+			choiceIndex !== undefined ? `Choice ${choiceIndex + 1}` : undefined
+		)).catch((e) => console.error('Failed to record event completion:', e));
 
 		activeEvent = null;
 	}

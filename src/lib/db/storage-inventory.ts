@@ -1,3 +1,4 @@
+import { profilesEnabled } from '../profiles/runtime.ts';
 import { isProfileId, ORIGINAL } from '../profiles/catalog.ts';
 
 // The old desktop reset clears every localStorage key starting with "utsuwa-".
@@ -60,7 +61,11 @@ export type Inventory = ReturnType<typeof storageFor>;
 
 // The client hook runs before the root layout imports any stores. Switching
 // always boots a new document. Late callbacks retain their original binding.
-export let STORAGE_INVENTORY = storageFor(ORIGINAL);
+// Fail closed if a future import tries to open storage before the directory
+// resolves. Recovery and upgrades use an explicit storageFor(id) instead.
+export let STORAGE_INVENTORY: Inventory = profilesEnabled
+	? new Proxy({} as Inventory, { get() { throw new Error('Companion storage is not ready'); } })
+	: storageFor(ORIGINAL);
 let bound = false;
 export function bindStorage(id: string, activation: string) {
 	if (bound) throw new Error('A window cannot change storage while running');

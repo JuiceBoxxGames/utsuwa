@@ -37,14 +37,14 @@ async function hasPeer() {
 // After either success or cancellation each reads the same committed directory.
 // No prompts, credentials or conversation text travel over this channel.
 export function coordinate(hooks: Hooks) {
-	const bus = new BroadcastChannel(PROFILE_CHANNEL);
+	const bus = typeof BroadcastChannel === 'undefined' ? null : new BroadcastChannel(PROFILE_CHANNEL);
 	let held: string | null = null;
 	let preparing: Promise<void> | undefined;
 	let releasing = false;
 	let pending: { step: Step; answer(error?: Failure): void } | undefined;
 	let watchdog: ReturnType<typeof setTimeout> | undefined;
 
-	const post = (message: Packet) => bus.postMessage(message);
+	const post = (message: Packet) => bus?.postMessage(message);
 	function watch(ticket: string) {
 		clearTimeout(watchdog);
 		// If the coordinating window dies, use the last committed profile.
@@ -82,7 +82,7 @@ export function coordinate(hooks: Hooks) {
 		});
 	}
 
-	bus.onmessage = async ({ data }: MessageEvent<Packet>) => {
+	if (bus) bus.onmessage = async ({ data }: MessageEvent<Packet>) => {
 		const { action, ticket } = data;
 		if (action === 'prepare') {
 			if (held || data.activation !== hooks.activation()) {
@@ -132,6 +132,7 @@ export function coordinate(hooks: Hooks) {
 				await hooks.pause(false);
 				const paired = await hasPeer();
 				if (paired) {
+					if (!bus) throw new SwitchFailure('peer');
 					await ask({ action: 'prepare', ticket, activation: hooks.activation() });
 					heartbeat = setInterval(() => post({ action: 'heartbeat', ticket }), 4000);
 				}
@@ -150,7 +151,7 @@ export function coordinate(hooks: Hooks) {
 			window.removeEventListener('storage', onStorage);
 			window.removeEventListener('pageshow', refresh);
 			window.removeEventListener('focus', refresh);
-			bus.close();
+			bus?.close();
 		}
 	};
 }

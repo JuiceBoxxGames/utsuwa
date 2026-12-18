@@ -1240,5 +1240,7 @@
 	"app_profile_paused_detail": "タスクの重複を防ぐため、コピー内ではリマインダーを一時停止しています。必要なものだけ再開してください。期限を過ぎたものは再開できません。",
 	"app_profile_resume_reminder": "再開",
 	"app_profile_reminder_failed": "復元したリマインダーを更新できませんでした。もう一度お試しください。",
-	"app_profile_past_reminder": "このリマインダーの期限は過ぎています。チャットで新しく設定してください。"
+	"app_profile_past_reminder": "このリマインダーの期限は過ぎています。チャットで新しく設定してください。",
+	"app_profile_settings_unsaved": "一部の設定を保存できませんでした。このウィンドウを開いたまま、切り替える前に再試行してください。",
+	"app_profile_setup_chat": "チャットを設定"
 }

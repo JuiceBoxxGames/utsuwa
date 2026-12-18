@@ -1,7 +1,7 @@
 import Dexie from 'dexie';
 import localforage from 'localforage';
 import { clearLookFiles } from '$lib/services/storage/looks';
-import { UtsuwaDatabase } from '$lib/db';
+import { UtsuwaDatabase } from '$lib/db/database';
 import type { SaveFile, LegacySaveFile } from '$lib/db/export';
 import { listProfileTargets, storageFor } from '$lib/db/storage-inventory';
 import { createDefaultCharacterState } from '$lib/engine/character-defaults';

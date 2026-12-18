@@ -6,6 +6,8 @@
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import NewCompanion from './NewCompanion.svelte';
 	import ProfilePortrait from './ProfilePortrait.svelte';
+	import { localPath } from '$lib/config/links';
+	import { modulesStore } from '$lib/stores/modules.svelte';
 	import { profileManager, profileError } from './manager.svelte';
 	import { ORIGINAL, type Profile, type ManageProfile } from './catalog';
 
@@ -13,6 +15,8 @@
 	let name = $state('');
 	let deleting = $state(false);
 	let error = $state('');
+	const needsChat = $derived(!profileManager.original && (!modulesStore.isModuleEnabled('consciousness')
+		|| !modulesStore.isModuleConfigured('consciousness')));
 	const archived = $derived(profileManager.profiles.filter(p => p.archived));
 	async function change(command: ManageProfile) {
 		error = '';
@@ -36,7 +40,11 @@
 				<ProfilePortrait {profile} {active} />
 				<div class="identity">
 					<bdi title={profile.name}>{profile.name}</bdi>
-					{#if active}<span class="setting-desc">{m.app_profile_where()}</span>{/if}
+					{#if active && needsChat}
+						<a class="setup" href={localPath('app', '/settings/llm')}>{m.app_profile_setup_chat()} <Icon name="arrow-right" size={13}/></a>
+					{:else if active}
+						<span class="setting-desc">{m.app_profile_where()}</span>
+					{/if}
 				</div>
 				{#if active}
 					<span class="active"><Icon name="check" size={15}/>{m.app_profile_active()}</span>
@@ -108,6 +116,8 @@
 	.companions { display: grid; gap: 16px; }
 	.companion, footer, .active { display: flex; align-items: center; gap: 10px; }
 	.identity { color: var(--text-primary); flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; font-weight: 500; font-size: 14px; }
+	.setup { display: inline-flex; align-items: center; gap: 4px; justify-self: start; font-size: 13px; color: var(--accent); min-height: 24px; }
+	.setup:hover { text-decoration: underline; }
 	.identity bdi { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 	.active { color: var(--text-primary); gap: 6px; font-size: 13px; padding: 0 8px; }
 	summary { color: var(--text-secondary); font-size: 13px; cursor: pointer; }

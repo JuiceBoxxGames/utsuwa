@@ -9,6 +9,10 @@ own license from its creator:
 | `Vita.vrm` | Yuki | Vita | VRoid Project (pixiv inc.) | CC0 |
 | `Victoria_Rubin.vrm` | Momo | Victoria Rubin | VRoid Project (pixiv inc.) | CC0 |
 
+The matching WebP files are 256 px copies of each model's embedded portrait.
+The gallery and companion picker can show them before the VRM files load.
+Each portrait has the same license as its model.
+
 AvatarSample_B may be used and redistributed free of charge for any purpose,
 commercial or not, but may not be sold, relicensed as CC0, or used to build a
 character-creation service. See the linked conditions of use for the full
