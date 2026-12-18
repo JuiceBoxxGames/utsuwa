@@ -276,3 +276,40 @@ test('a failed language write keeps the selected language, shows a localized ret
 	await expect(page.getByLabel('Язык', { exact: true })).toHaveText('Русский');
 	expect(await readSave(page)).toEqual(original);
 });
+
+test('the overlay catches a language update that arrives while it is checking the directory', async ({ page }) => {
+	await install(page, true, 1);
+	const overlay = await page.context().newPage();
+	await overlay.goto('/overlay');
+	await waitForHydration(overlay, false);
+	await expect(overlay.getByRole('button', { name: 'Switch companion, currently Tsuki' })).toBeAttached();
+	await overlay.evaluate(() => {
+		// WebViews can deliver the coordinator release before the corresponding
+		// storage event. Hold the new value until that release reads IndexedDB.
+		const read = Storage.prototype.getItem;
+		const key = 'PARAGLIDE_LOCALE';
+		let delayed = true;
+		window.addEventListener('storage', event => {
+			if (event.key === key && event.isTrusted) event.stopImmediatePropagation();
+		}, true);
+		Storage.prototype.getItem = function (name) {
+			const value = read.call(this, name);
+			return delayed && name === key && value === 'ja' ? 'en' : value;
+		};
+		const get = IDBObjectStore.prototype.get;
+		IDBObjectStore.prototype.get = function (id) {
+			const result = get.call(this, id);
+			if (this.transaction.db.name === 'utsuwa.profiles.v1' && read.call(localStorage, key) === 'ja' && delayed) {
+				delayed = false;
+				sessionStorage.setItem('test-delivery', 'during-release');
+				window.dispatchEvent(new StorageEvent('storage', { key, newValue: 'ja', storageArea: localStorage }));
+			}
+			return result;
+		};
+	});
+	await selectOption(page, page.getByLabel('Language', { exact: true }), 'ja');
+	await expect(page.locator('html')).toHaveAttribute('lang', 'ja');
+	await expect(overlay.locator('html')).toHaveAttribute('lang', 'ja');
+	await expect(overlay.getByRole('button', { name: 'コンパニオンを切り替える、現在はTsuki' })).toBeAttached();
+	expect(await overlay.evaluate(() => sessionStorage.getItem('test-delivery'))).toBe('during-release');
+});

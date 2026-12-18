@@ -101,8 +101,10 @@ function reload() {
 
 async function sync() {
 	try {
-		if (getLocale() !== initialLanguage) return reload();
 		const next = await readDirectory();
+		// On WebView2 the storage event may arrive while this read is in
+		// flight. Compare the language after the last await before resuming.
+		if (getLocale() !== initialLanguage) return reload();
 		if (next && catalog) {
 			for (const old of catalog.profiles) {
 				if (!next.profiles.some(p => p.id === old.id)) {

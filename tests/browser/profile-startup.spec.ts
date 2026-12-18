@@ -1,5 +1,5 @@
 import { expect, test } from '@playwright/test';
-import { configureChat, create, install, readSave, ready } from './profile-helpers';
+import { configureChat, create, install, readSave, ready, seed } from './profile-helpers';
 
 test('an early module import cannot read or overwrite the original companion settings', async ({ page }) => {
 	await install(page);
@@ -143,3 +143,34 @@ for (const result of ['failed', 'missing', 'mismatched']) {
 		expect(await readSave(page)).toEqual(original);
 	});
 }
+
+test('the first backup is usable as soon as the data page appears', async ({ page }) => {
+	await seed(page);
+	await page.evaluate(() => localStorage.setItem('PARAGLIDE_LOCALE', 'ru'));
+	// Hold the lazy desktop coordinator after the data page module has loaded.
+	// A backup clicked in this gap used to show a misleading busy warning.
+	let release!: () => void;
+	let intercept!: () => void;
+	const held = new Promise<void>(resolve => { release = resolve; });
+	const requested = new Promise<void>(resolve => { intercept = resolve; });
+	await page.route(/\/src\/lib\/profiles\/ProfileBoundary\.svelte(?:\?|$)/, async route => {
+		intercept();
+		await held;
+		await route.continue();
+	});
+	await page.goto('/app/settings/data', { waitUntil: 'commit' });
+	const backup = page.getByRole('button', { name: 'Создать копию Tsuki', exact: true });
+	try {
+		await requested;
+		await page.evaluate(() => new Promise<void>(done => requestAnimationFrame(() => requestAnimationFrame(() => done()))));
+		expect(await backup.count()).toBe(0);
+	} finally { release(); }
+
+	await backup.click();
+	await expect(page.getByRole('status')).toHaveText('Резервная копия проверена.', { timeout: 20000 });
+	await expect(page.getByRole('alert')).toHaveCount(0);
+	await expect(page.getByRole('button', { name: 'Восстановить как нового компаньона' })).toBeVisible();
+	const saved = await readSave(page);
+	expect(saved.character[0].name).toBe('Tsuki');
+	expect(saved.turns[0].content).toBe('Original private message');
+});

@@ -430,10 +430,12 @@ if (window.top === window && location.protocol !== 'about:') {
 		}
 		const language = localStorage.getItem('probe-language');
 		const checkLocale = async (locale, picker, add) => {
+			await log('checking ' + locale + ' after the language change');
 			if (surface === 'overlay') {
 				await button(picker);
 				if (document.documentElement.lang !== locale) throw new Error('Overlay language did not update');
 				localStorage.setItem('probe-overlay-locale', locale);
+				await log('verified ' + locale + ' overlay picker');
 				return;
 			}
 			await button(add);

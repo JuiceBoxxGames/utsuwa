@@ -112,12 +112,13 @@
 	<title>Utsuwa</title>
 </svelte:head>
 
-{#if !redirecting}
-	{@render children()}
-{/if}
-
 {#if profilesEnabled}
+	<!-- Mount the coordinator with the first desktop controls. An early click
+	     must never reach a backup or switch before both windows can pause. -->
 	{#await import('$lib/profiles/ProfileBoundary.svelte') then boundary}
 		<boundary.default />
+		{#if !redirecting}{@render children()}{/if}
 	{/await}
+{:else if !redirecting}
+	{@render children()}
 {/if}
