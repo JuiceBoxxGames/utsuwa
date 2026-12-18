@@ -11,6 +11,7 @@
 	import { profileManager, profileError } from './manager.svelte';
 	import type { AppMode } from '$lib/types/character';
 
+	let nameInput: HTMLInputElement;
 	let name = $state('');
 	let mode = $state<AppMode>('companion');
 	let avatar = $state('default-sample-b');
@@ -48,7 +49,12 @@
 	<Dialog.Trigger class="btn btn-primary"><Icon name="plus" size={15}/>{m.app_profile_add()}</Dialog.Trigger>
 	<Dialog.Portal>
 		<Dialog.Overlay class="ui-dialog-backdrop" />
-		<Dialog.Content class="ui-dialog new-companion">
+		<Dialog.Content class="ui-dialog new-companion" onOpenAutoFocus={event => {
+			// The default action focuses Close on the next frame, which can
+			// interrupt someone who has already started typing a name.
+			event.preventDefault();
+			nameInput.focus({ preventScroll: true });
+		}}>
 			<form onsubmit={create}>
 				<header>
 					<Dialog.Title class="title">{m.app_profile_new()}</Dialog.Title>
@@ -56,7 +62,7 @@
 				</header>
 				<Dialog.Description class="description">{profileManager.profiles.length === 1 ? m.app_profile_new_detail() : m.app_profile_existing_detail()}</Dialog.Description>
 				<label class="field">{m.app_profile_label()}
-					<input class="settings-field" required maxlength="64" dir="auto" autocomplete="off" bind:value={name} />
+					<input bind:this={nameInput} class="settings-field" required maxlength="64" dir="auto" autocomplete="off" bind:value={name} />
 				</label>
 				<fieldset>
 					<legend>{m.app_set_avatar()}</legend>

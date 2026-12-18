@@ -173,6 +173,9 @@ if (window.top === window && location.protocol !== 'about:') {
 	async function create(reuse) {
 		(await button('Add companion')).click();
 		const field = await until(() => document.querySelector('.new-companion input.settings-field'), 'creation form');
+		const initial = await until(() => document.activeElement?.closest('.new-companion') && document.activeElement, 'creation form focus');
+		if (initial !== field) throw new Error('Profile name did not receive initial focus');
+		await log('verified profile name focus');
 		field.value = 'Nori';
 		field.dispatchEvent(new Event('input', { bubbles: true }));
 		if (reuse) {

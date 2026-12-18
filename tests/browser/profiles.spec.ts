@@ -223,7 +223,10 @@ test('long labels stay usable with a keyboard, in dark mode and on a small overl
 	await addButton.focus();
 	await page.keyboard.press('Enter');
 	const dialog = page.getByRole('dialog', { name: 'New companion' });
-	await dialog.getByLabel('Profile name').fill('Tsuki');
+	const nameField = dialog.getByLabel('Profile name');
+	await expect(nameField).toBeFocused();
+	await page.keyboard.type('Tsuki');
+	await expect(nameField).toHaveValue('Tsuki');
 	await snap(page, 'new.png');
 	await dialog.getByRole('button', { name: 'Create and switch' }).click();
 	await expect(dialog.getByRole('alert')).toBeVisible();

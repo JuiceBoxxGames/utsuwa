@@ -68,7 +68,10 @@ export async function readSave(page: Page) {
 export async function create(page: Page, name: string, reuse: boolean | null = false) {
 	await page.getByRole('button', { name: 'Add companion' }).click();
 	const dialog = page.getByRole('dialog', { name: 'New companion' });
-	await dialog.getByLabel('Profile name').fill(name);
+	const nameField = dialog.getByLabel('Profile name');
+	await expect(nameField).toBeFocused();
+	await nameField.fill(name);
+	await expect(nameField).toHaveValue(name);
 	await dialog.getByRole('button', { name: 'Yuki', exact: true }).click();
 	if (reuse === null) {
 		await expect(dialog.getByRole('radio', { name: 'Use a saved provider' })).toHaveCount(0);
