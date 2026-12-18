@@ -1,4 +1,5 @@
 import { m } from '$lib/paraglide/messages';
+import { getLocale, setLocale, type Locale } from '$lib/paraglide/runtime';
 import { db } from '$lib/db';
 import { exportSave, type SaveFile } from '$lib/db/export';
 import { STORAGE_INVENTORY, listProfileTargets, storageFor } from '$lib/db/storage-inventory';
@@ -41,6 +42,7 @@ export function profileError(error: unknown) {
 
 let catalog = $state.raw<Catalog | null>(profileSession.catalog);
 const initialActivation = profileSession.catalog?.activation ?? '';
+const initialLanguage = profilesEnabled ? getLocale() : undefined;
 const current = $derived(catalog ?? catalogFor(characterStore.name, vrmGalleryStore.activeModelId ?? undefined));
 let busy = $state(false);
 let reloading = false;
@@ -99,6 +101,7 @@ function reload() {
 
 async function sync() {
 	try {
+		if (getLocale() !== initialLanguage) return reload();
 		const next = await readDirectory();
 		if (next && catalog) {
 			for (const old of catalog.profiles) {
@@ -136,6 +139,15 @@ function start() {
 function exclusive(work: Parameters<ReturnType<typeof coordinate>['run']>[0]) {
 	if (!coordinator || reloading) throw new SwitchFailure('busy');
 	return coordinator.run(work);
+}
+
+// Language changes reload both WebViews. Flush pending writes, drafts and
+// visible chat IDs first, just as we do when changing companions.
+async function changeLanguage(language: Locale) {
+	await exclusive(async () => {
+		await setLocale(language, { reload: false });
+		if (getLocale() !== language) throw new SwitchFailure('save');
+	});
 }
 
 function checkName(name: string, except?: string) {
@@ -236,6 +248,6 @@ export const profileManager = {
 	get visible() { return current.profiles.filter(p => !p.archived); },
 	get original() { return current.active === ORIGINAL; },
 	get busy() { return busy; },
-	start, create, change, changeData, reset, exportCurrent,
+	start, create, change, changeLanguage, changeData, reset, exportCurrent,
 	backup: () => exclusive(() => backup())
 };

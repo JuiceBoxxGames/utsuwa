@@ -1,3 +1,5 @@
+import { namePrefix } from '../utils/name-prefix.ts';
+
 // The original is a binding to the released stores. It never changes with the
 // companion's display name and never becomes a slot for a different companion.
 export const ORIGINAL = 'original';
@@ -102,11 +104,11 @@ export function updateCatalog(catalog: Catalog, change: ProfileChange): Catalog 
 }
 
 export function availableName(suggested: string, profiles: Profile[]) {
-	const name = (suggested.trim() || 'Utsuwa').slice(0, 64);
+	const name = namePrefix(suggested.trim()) || 'Utsuwa';
 	let candidate = name;
 	for (let n = 2; profiles.some(profile => sameName(profile.name, candidate)); n++) {
 		const suffix = ' ' + n;
-		candidate = name.slice(0, 64 - suffix.length) + suffix;
+		candidate = (namePrefix(name, 64 - suffix.length) || 'Utsuwa') + suffix;
 	}
 	return candidate;
 }

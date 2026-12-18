@@ -6,6 +6,7 @@
 	import { animationLibraryStore } from '$lib/stores/animation-library.svelte';
 	import { BUILTIN_IDLES } from '$lib/stores/animation-library-parser';
 	import { m } from '$lib/paraglide/messages';
+	import { getLocale } from '$lib/paraglide/runtime';
 
 	let fileInput = $state<HTMLInputElement>();
 	let uploading = $state(false);
@@ -107,7 +108,7 @@
 		{/snippet}
 		{#if uploadError}<p class="hint error" role="alert">{uploadError}</p>{/if}
 		{#if animationLibraryStore.missing.length}
-			<p class="hint error" role="alert">{m.app_set_anim_unavailable({ names: animationLibraryStore.missing.join(', ') })}</p>
+			<p class="hint error" role="alert">{m.app_set_anim_unavailable({ names: new Intl.ListFormat(getLocale()).format(animationLibraryStore.missing) })}</p>
 		{/if}
 		{#each customEntries as entry (entry.id)}
 			<AnimationRow {entry} />

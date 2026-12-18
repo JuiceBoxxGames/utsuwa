@@ -16,7 +16,8 @@ import {
 	type StoredCustomAnimation
 } from './animation-library-parser';
 import { checkAnimationFile, parseAnimationBlob } from '$lib/services/storage/animations';
-import { isQuotaError, STORAGE_FULL_MESSAGE } from '$lib/services/storage/quota';
+import { m } from '$lib/paraglide/messages';
+import { isQuotaError } from '$lib/services/storage/quota';
 import { evictVrmAnimation } from '$lib/services/vrm-animations';
 
 export type { AnimationEntry } from './animation-library-parser';
@@ -119,7 +120,7 @@ function createAnimationLibraryStore() {
 	async function addFromFile(file: File): Promise<AnimationEntry> {
 		await ready;
 		checkAnimationFile(file);
-		if (!blobStorage) throw new Error('Animations are not available here.');
+		if (!blobStorage) throw new Error(m.app_set_anim_add_failed());
 		const blob = new Blob([await file.arrayBuffer()], { type: 'application/octet-stream' });
 		const { url, durationSec } = await parseAnimationBlob(blob);
 		const id = `anim-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
@@ -127,7 +128,7 @@ function createAnimationLibraryStore() {
 			await blobStorage.setItem(blobKey(id), blob);
 		} catch (e) {
 			releaseUrl(url);
-			throw new Error(isQuotaError(e) ? STORAGE_FULL_MESSAGE : "Couldn't save that animation.", { cause: e });
+			throw new Error(isQuotaError(e) ? m.app_storage_full() : m.app_set_anim_add_failed(), { cause: e });
 		}
 		const entry: AnimationEntry = {
 			id,

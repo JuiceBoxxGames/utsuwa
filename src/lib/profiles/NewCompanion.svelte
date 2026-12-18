@@ -9,9 +9,12 @@
 	import { settingsStore } from '$lib/stores/settings.svelte';
 	import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 	import { profileManager, profileError } from './manager.svelte';
+	import { SwitchFailure } from './coordination';
 	import type { AppMode } from '$lib/types/character';
 
 	let nameInput: HTMLInputElement;
+	let duplicate = $state(false);
+	let footer = $state<HTMLElement>();
 	let name = $state('');
 	let mode = $state<AppMode>('companion');
 	let avatar = $state('default-sample-b');
@@ -30,6 +33,13 @@
 		} catch { return ''; }
 	});
 
+	$effect(() => {
+		if (duplicate && nameInput) {
+			nameInput.focus({ preventScroll: true });
+			nameInput.scrollIntoView({ block: 'center' });
+		} else if (error) footer?.scrollIntoView({ block: 'nearest' });
+	});
+
 	async function create(event: SubmitEvent) {
 		event.preventDefault();
 		error = '';
@@ -38,13 +48,16 @@
 				name: name.trim(), avatar, mode,
 				provider: reuse && provider ? { id: provider.id, apiKey: connection.apiKey, baseUrl: connection.baseUrl } : undefined
 			});
-		} catch (e) { error = profileError(e); }
+		} catch (e) {
+			if (e instanceof SwitchFailure && e.kind === 'name') duplicate = true;
+			else error = profileError(e);
+		}
 	}
 </script>
 
 <Dialog.Root onOpenChange={open => {
 	if (!open) return;
-	name = ''; mode = 'companion'; avatar = 'default-sample-b'; reuse = false; selected = ''; error = '';
+	name = ''; duplicate = false; mode = 'companion'; avatar = 'default-sample-b'; reuse = false; selected = ''; error = '';
 }}>
 	<Dialog.Trigger class="btn btn-primary"><Icon name="plus" size={15}/>{m.app_profile_add()}</Dialog.Trigger>
 	<Dialog.Portal>
@@ -62,8 +75,11 @@
 				</header>
 				<Dialog.Description class="description">{profileManager.profiles.length === 1 ? m.app_profile_new_detail() : m.app_profile_existing_detail()}</Dialog.Description>
 				<label class="field">{m.app_profile_label()}
-					<input bind:this={nameInput} class="settings-field" required maxlength="64" dir="auto" autocomplete="off" bind:value={name} />
+					<input bind:this={nameInput} class="settings-field" required maxlength="64" dir="auto" autocomplete="off"
+						bind:value={name} oninput={() => duplicate = false} aria-invalid={duplicate}
+						aria-describedby={duplicate ? 'companion-name-error' : undefined} />
 				</label>
+				{#if duplicate}<p id="companion-name-error" role="alert">{m.app_profile_duplicate()}</p>{/if}
 				<fieldset>
 					<legend>{m.app_set_avatar()}</legend>
 					<div class="avatars">
@@ -96,7 +112,7 @@
 					{:else}<p>{m.app_profile_fresh_hint()}</p>{/if}
 				</fieldset>
 				{#if error}<p role="alert">{error}</p>{/if}
-				<footer>
+				<footer bind:this={footer}>
 					<Dialog.Close type="button" class="btn btn-ghost">{m.app_data_cancel()}</Dialog.Close>
 					<Button type="submit" disabled={!name.trim() || profileManager.busy}>{m.app_profile_create()}</Button>
 				</footer>
@@ -107,7 +123,7 @@
 
 <style>
 	:global(.new-companion) { --dialog-width: 460px; }
-	form { display: grid; gap: 16px; padding: 20px; font-size: 14px; min-width: 0; }
+	form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; padding: 20px; font-size: 14px; min-width: 0; }
 	header, .mode, footer { display: flex; align-items: center; gap: 8px; justify-content: space-between; flex-wrap: wrap; }
 	header :global(.title) { font-size: 18px; font-weight: 600; }
 	:global(.new-companion .description) { margin-top: -10px; }
@@ -123,5 +139,6 @@
 	.check { display: grid; place-items: center; position: absolute; right: 6px; top: 6px; width: 18px; height: 18px; border-radius: 50%; background: var(--accent); color: var(--accent-contrast); }
 	.option { display: flex; gap: 8px; align-items: center; min-height: 28px; cursor: pointer; }
 	p[role=alert] { color: var(--color-error-text); }
-	footer { justify-content: flex-end; }
+	#companion-name-error { margin-top: -10px; }
+	footer { justify-content: flex-end; scroll-margin-block: 16px; }
 </style>

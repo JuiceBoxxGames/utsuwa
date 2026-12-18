@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { confirmedCatalog, catalogFor, updateCatalog, parseCatalog, ORIGINAL, type Profile } from './catalog.ts';
+import { availableName, confirmedCatalog, catalogFor, updateCatalog, parseCatalog, ORIGINAL, type Profile } from './catalog.ts';
 import { storageFor, listProfileTargets, STORAGE_INVENTORY } from '../db/storage-inventory.ts';
 
 const id = '2f5b3b6d-b2d8-4002-b000-71bee34ab728';
@@ -98,4 +98,15 @@ test('partly removed or interrupted profiles cannot be activated or unarchived',
 	interrupted.profiles[0].blocked = 'interrupted';
 	assert.throws(() => updateCatalog(interrupted, { type: 'restore', id: ORIGINAL }));
 	assert.throws(() => updateCatalog(interrupted, { type: 'deleting', id: ORIGINAL }));
+});
+
+test('import and restore names keep complete characters even when a suffix needs room', () => {
+	const prefix = '星'.repeat(63);
+	assert.equal(availableName(prefix + '🌙', []), prefix);
+	assert.equal(availableName(prefix + 'e\u0301', []), prefix);
+	assert.equal(availableName(prefix + '   trailing', []), prefix);
+	const shorter = 'я'.repeat(61);
+	const existing = shorter + '🌙a';
+	assert.equal(availableName(existing, [{ ...other, name: existing }]), shorter + ' 2');
+	assert.equal(availableName('朝の光と夜の月 🌙', []), '朝の光と夜の月 🌙');
 });

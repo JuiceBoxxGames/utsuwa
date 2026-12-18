@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
+	import { appDateTime } from '$lib/utils/app-format';
 	import { db, type DBReminder } from '$lib/db';
 	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
@@ -49,7 +50,7 @@
 			<div class="setting-row">
 				<div class="setting-info">
 					<bdi class="setting-label">{reminder.content}</bdi>
-					<span class="setting-desc">{reminder.triggerAt.toLocaleString()}</span>
+					<span class="setting-desc">{appDateTime(reminder.triggerAt)}</span>
 				</div>
 				<div class="actions">
 					{#if reminder.triggerAt.getTime() > Date.now()}

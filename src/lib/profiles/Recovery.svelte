@@ -3,6 +3,8 @@
 	import LegacySelector from './LegacySelector.svelte';
 	import { onMount } from 'svelte';
 	import { m } from '$lib/paraglide/messages';
+	import { getLocale, localStorageKey } from '$lib/paraglide/runtime';
+	import { appDateTime } from '$lib/utils/app-format';
 	import { DIRECTORY_SIGNAL } from '$lib/db/storage-inventory';
 	import { listBackups, type Snapshot } from './backup';
 	import { confirmRecovery, conversionPending, recoveryOptions } from './directory';
@@ -19,8 +21,11 @@
 	let ready = $state(false);
 
 	onMount(() => {
+		// Startup stopped before the app layout could apply the saved language.
+		document.documentElement.lang = getLocale();
+		document.title = m.app_profile_recovery();
 		const updated = (event: StorageEvent) => {
-			if (event.key === DIRECTORY_SIGNAL) location.reload();
+			if (event.key === DIRECTORY_SIGNAL || event.key === localStorageKey) location.reload();
 		};
 		window.addEventListener('storage', updated);
 		void recoveryOptions(m.app_profile_original()).then(async data => {
@@ -82,7 +87,7 @@
 			<button class="btn btn-secondary" disabled={busy} onclick={() => recover('fresh')}>{m.app_profile_separate()}</button>
 		{/if}
 		{#each backups as backup}
-			<p>{backup.profile.name} · {new Date(backup.createdAt).toLocaleString()}</p>
+			<p><bdi>{backup.profile.name}</bdi> · {appDateTime(backup.createdAt)}</p>
 			{#if backup.personas}
 				<LegacySelector names={backup.personas.map(p => p.name)} bind:value={selections[backup.id]} />
 			{/if}
@@ -93,7 +98,8 @@
 
 <style>
 	.app { min-height: 100dvh; padding: 24px; background: var(--bg-page); color: var(--text-primary); display: grid; place-items: center; }
-	section { display: grid; gap: 12px; max-width: 420px; }
+	section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; min-width: 0; width: min(100%, 420px); }
+	button { white-space: normal; overflow-wrap: anywhere; height: auto; min-height: var(--control-height, 36px); }
 	h1 { font-size: 20px; font-weight: 600; }
 	p { font-size: 14px; color: var(--text-secondary); overflow-wrap: anywhere; }
 	[role=alert] { color: var(--color-error-text); }

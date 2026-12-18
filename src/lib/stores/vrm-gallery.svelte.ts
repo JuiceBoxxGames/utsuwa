@@ -4,7 +4,7 @@ import localforage from 'localforage';
 import { profilesEnabled, profileSession, withProfileWrite } from '$lib/profiles/runtime';
 import { m } from '$lib/paraglide/messages';
 import { createTempVrmStoreIntegration } from '$lib/utils/temp-vrm-store';
-import { isQuotaError, STORAGE_FULL_MESSAGE } from '$lib/services/storage/quota';
+import { isQuotaError } from '$lib/services/storage/quota';
 
 export interface VrmModel {
 	id: string;
@@ -229,7 +229,7 @@ function createVrmGalleryStore() {
 		} catch (error) {
 			URL.revokeObjectURL(item.url);
 			await Promise.allSettled([vrmStorage.removeItem('model-blob-' + id), vrmStorage.removeItem(PREVIEW_KEY_PREFIX + id)]);
-			throw isQuotaError(error) ? new Error(STORAGE_FULL_MESSAGE, { cause: error }) : error;
+			throw isQuotaError(error) ? new Error(m.app_storage_full(), { cause: error }) : error;
 		}
 	}
 

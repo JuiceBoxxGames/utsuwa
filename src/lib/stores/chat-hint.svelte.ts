@@ -1,6 +1,7 @@
 import { browser } from '$app/environment';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
-import { isQuotaError, STORAGE_FULL_MESSAGE } from '$lib/services/storage/quota';
+import { m } from '$lib/paraglide/messages';
+import { isQuotaError } from '$lib/services/storage/quota';
 
 const PRIVACY_ACK_KEY = STORAGE_INVENTORY.localStorage.imagePrivacyAck;
 
@@ -24,7 +25,7 @@ function createChatHintStore() {
 	/** Raises the storage-full hint for quota errors; false for anything else. */
 	function reportStorageError(e: unknown): boolean {
 		if (!isQuotaError(e)) return false;
-		showHint(STORAGE_FULL_MESSAGE);
+		showHint(m.app_storage_full());
 		return true;
 	}
 

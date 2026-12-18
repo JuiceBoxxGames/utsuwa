@@ -5,7 +5,8 @@
 	import Switch from '$lib/components/ui/Switch.svelte';
 	import VrmUploader from '$lib/components/vrm/VrmUploader.svelte';
 	import { m } from '$lib/paraglide/messages';
-	import { isQuotaError, STORAGE_FULL_MESSAGE } from '$lib/services/storage/quota';
+	import { namePrefix } from '$lib/utils/name-prefix';
+	import { isQuotaError } from '$lib/services/storage/quota';
 	import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 	import { wardrobeStore as wardrobe } from '$lib/stores/wardrobe.svelte';
 	import type { Look } from '$lib/stores/wardrobe-data';
@@ -26,6 +27,11 @@
 	let enabled = $state(false);
 	let trigger: HTMLElement | undefined;
 	let addButton = $state<HTMLButtonElement>();
+	let editor = $state<HTMLDivElement | null>(null);
+
+	$effect(() => {
+		if (open && error && editor) editor.scrollTop = editor.scrollHeight;
+	});
 
 	function show(event: MouseEvent, look?: Look) {
 		trigger = event.currentTarget as HTMLElement;
@@ -48,7 +54,7 @@
 			await work();
 		} catch (e) {
 			const messages: string[] = [m.app_look_invalid(), m.app_look_bones(), m.app_look_face(), m.app_look_external(), m.app_look_unavailable(), m.app_profile_remove_failed()];
-			error = isQuotaError(e) ? STORAGE_FULL_MESSAGE
+			error = isQuotaError(e) ? m.app_storage_full()
 				: e instanceof Error && messages.includes(e.message) ? e.message : m.app_look_save_failed();
 		} finally {
 			pending = false;
@@ -151,7 +157,7 @@
 	}}>
 		<Dialog.Portal>
 			<Dialog.Overlay class="ui-dialog-backdrop" />
-			<Dialog.Content class="ui-dialog wardrobe-editor" onCloseAutoFocus={event => {
+			<Dialog.Content bind:ref={editor} class="ui-dialog wardrobe-editor" onCloseAutoFocus={event => {
 				event.preventDefault();
 				(trigger?.isConnected ? trigger : addButton)?.focus();
 			}}>
@@ -179,7 +185,7 @@
 							{:else}
 								<VrmUploader onUpload={input => {
 									file = input;
-									if (!name.trim()) name = input.name.replace(/\.vrm$/i, '').slice(0, 64);
+									if (!name.trim()) name = namePrefix(input.name.replace(/\.vrm$/i, ''));
 								}} />
 							{/if}
 						{/if}

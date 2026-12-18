@@ -2,7 +2,8 @@ import { browser } from '$app/environment';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import localforage from 'localforage';
 import { computeScaledDimensions } from '$lib/services/chat/image-scaling';
-import { isQuotaError, STORAGE_FULL_MESSAGE } from './quota';
+import { m } from '$lib/paraglide/messages';
+import { isQuotaError } from './quota';
 
 // The user's own scene background. Stored locally only, like the VRM blobs in
 // stores/vrm.svelte.ts.
@@ -86,7 +87,7 @@ export async function saveBackgroundImage(file: File, select: (id: string) => vo
 			loaded.bitmap.close();
 		}
 		await backgroundStorage.removeItem(key).catch(() => {});
-		throw isQuotaError(e) ? new Error(STORAGE_FULL_MESSAGE, { cause: e }) : e;
+		throw isQuotaError(e) ? new Error(m.app_storage_full(), { cause: e }) : e;
 	}
 
 	// The old image stays usable until the replacement and its selection

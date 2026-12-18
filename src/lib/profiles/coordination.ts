@@ -1,3 +1,4 @@
+import { localStorageKey } from '$lib/paraglide/runtime';
 import { DIRECTORY_SIGNAL, PROFILE_CHANNEL } from '$lib/db/storage-inventory';
 import type { Catalog } from './catalog';
 import { validateDestination } from './directory';
@@ -116,7 +117,7 @@ export function coordinate(hooks: Hooks) {
 	};
 
 	const refresh = () => { if (!held) void hooks.sync(); };
-	const onStorage = (e: StorageEvent) => { if (e.key === DIRECTORY_SIGNAL) refresh(); };
+	const onStorage = (e: StorageEvent) => { if (e.key === DIRECTORY_SIGNAL || e.key === localStorageKey) refresh(); };
 	window.addEventListener('storage', onStorage);
 	window.addEventListener('pageshow', refresh);
 	window.addEventListener('focus', refresh);

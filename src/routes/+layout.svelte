@@ -14,7 +14,7 @@
 	import { migrateLegacyElevenLabsVoice } from '$lib/services/tts/legacy-voice-migration';
 	import { isDesktopBuild } from '$lib/services/platform/platform';
 	import { SITE_URL } from '$lib/config/site';
-	import { getLocale } from '$lib/paraglide/runtime';
+	import { getLocale, localStorageKey } from '$lib/paraglide/runtime';
 
 	let { children } = $props();
 
@@ -80,8 +80,8 @@
 	onMount(() => {
 		const onStorage = (event: StorageEvent) => {
 			if (event.key === 'colorMode' || event.key === null) syncTheme();
-			// The overlay window shares storage with the app, so follow its language switch
-			if (event.key === 'PARAGLIDE_LOCALE' && !isMarketingRoute(location.hostname, location.pathname)) location.reload();
+			// Desktop reloads through the profile coordinator after both windows have saved.
+			if (!profilesEnabled && event.key === localStorageKey && !isMarketingRoute(location.hostname, location.pathname)) location.reload();
 		};
 		window.addEventListener('storage', onStorage);
 		let disposed = false;

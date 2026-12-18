@@ -2,6 +2,10 @@
 	import { profilesEnabled } from '$lib/profiles/runtime';
 	import { availableName } from '$lib/profiles/catalog';
 	import { profileManager, profileError } from '$lib/profiles/manager.svelte';
+	import { SwitchFailure } from '$lib/profiles/coordination';
+	import { isQuotaError } from '$lib/services/storage/quota';
+	import { appDateTime } from '$lib/utils/app-format';
+	import { getLocale } from '$lib/paraglide/runtime';
 	import { saveFileChoices } from '$lib/db/save-file';
 	import LegacySelector from '$lib/profiles/LegacySelector.svelte';
 	import LocalBackups from '$lib/profiles/LocalBackups.svelte';
@@ -40,6 +44,12 @@
 	let exportMessage = $state<{ kind: 'success' | 'error'; text: string } | null>(null);
 
 	let fileInput: HTMLInputElement;
+	let fileName = $state('');
+
+	function dataError(error: unknown, fallback: string) {
+		if (isQuotaError(error)) return m.app_storage_full();
+		return error instanceof SwitchFailure ? profileError(error) : fallback;
+	}
 
 	async function handleExport() {
 		isExporting = true;
@@ -53,8 +63,7 @@
 				exportMessage = { kind: 'success', text: m.app_data_export_saved({ filename }) };
 			}
 		} catch (e) {
-			console.error('Export failed:', e);
-			exportMessage = { kind: 'error', text: m.app_data_export_failed({ error: e instanceof Error ? e.message : String(e) }) };
+			exportMessage = { kind: 'error', text: dataError(e, m.app_data_export_failed()) };
 		} finally {
 			isExporting = false;
 		}
@@ -63,6 +72,9 @@
 	async function handleFileSelect(event: Event) {
 		const file = (event.target as HTMLInputElement).files?.[0];
 		if (!file) return;
+		fileName = file.name;
+		// A corrected file can have the same name as a failed import.
+		fileInput.value = '';
 		const selection = ++fileSelection;
 		choices = [];
 		member = 0;
@@ -113,7 +125,7 @@
 				window.location.reload();
 			}, 1500);
 		} catch (e) {
-			importError = profilesEnabled ? profileError(e) : e instanceof Error ? e.message : m.app_data_import_failed();
+			importError = dataError(e, m.app_data_import_failed());
 		} finally {
 			isImporting = false;
 		}
@@ -125,7 +137,7 @@
 		member = 0;
 		importError = null;
 		importSuccess = null;
-		if (fileInput) fileInput.value = '';
+		fileName = '';
 	}
 
 	async function handleClear() {
@@ -142,27 +154,17 @@
 				if (clearName === active) await profileManager.reset();
 			} else await clearAllData();
 		} catch (e) {
-			clearError = profileError(e);
+			clearError = dataError(e, profilesEnabled ? m.app_profile_save_failed() : m.app_data_clear_failed());
 		} finally {
 			isClearing = false;
 		}
-	}
-
-	function formatDate(date: Date): string {
-		return date.toLocaleDateString(undefined, {
-			year: 'numeric',
-			month: 'short',
-			day: 'numeric',
-			hour: '2-digit',
-			minute: '2-digit'
-		});
 	}
 </script>
 
 <div class="data-management">
 	<header class="page-header"><h2>{m.app_data_title()}</h2>
 	<p>
-		{m.app_data_description()}
+		{profilesEnabled ? m.app_profile_data_description() : m.app_data_description()}
 	</p></header>
 
 	<div class="actions">
@@ -182,6 +184,7 @@
 			</Button>
 			{#if exportMessage}
 				<div
+					role={exportMessage.kind === 'error' ? 'alert' : 'status'}
 					class={exportMessage.kind === 'error' ? 'error-message' : 'success-message'}
 					transition:pop={{ duration: 200, y: 6 }}
 				>
@@ -200,11 +203,17 @@
 				onchange={handleFileSelect}
 				disabled={isImporting}
 				bind:this={fileInput}
-				class="settings-field settings-file" aria-label={m.app_data_import_file_aria()}
+				hidden aria-label={m.app_data_import_file_aria()}
 			/>
+			<div class="file-choice">
+				<Button variant="secondary" disabled={isImporting} onclick={() => fileInput.click()}>
+					<Icon name="file" size={16} />{m.app_data_choose_save()}
+				</Button>
+				{#if fileName}<bdi>{fileName}</bdi>{/if}
+			</div>
 
 			{#if importError}
-				<div class="error-message" transition:pop={{ duration: 200, y: 6 }}>
+				<div role="alert" class="error-message" transition:pop={{ duration: 200, y: 6 }}>
 					<Icon name="warning" size={16} />
 					{importError}
 				</div>
@@ -213,9 +222,9 @@
 			{#if importSuccess}
 				<div class="success-message" transition:pop={{ duration: 200, y: 6 }}>
 					<Icon name="check" size={16} />
-					{m.app_data_imported({ imported: importSuccess.imported })}
+					{m.app_data_imported({ imported: importSuccess.imported.toLocaleString(getLocale()) })}
 					{#if importSuccess.skipped > 0}
-						{m.app_data_skipped({ skipped: importSuccess.skipped })}
+						{m.app_data_skipped({ skipped: importSuccess.skipped.toLocaleString(getLocale()) })}
 					{/if}
 					{m.app_data_reloading()}
 				</div>
@@ -234,7 +243,7 @@
 					<div class="preview-details">
 						<div class="preview-row">
 							<span class="label">{m.app_data_exported()}</span>
-							<span class="value">{formatDate(importPreview.exportedAt)}</span>
+							<span class="value">{appDateTime(importPreview.exportedAt)}</span>
 						</div>
 						<div class="preview-row">
 							<span class="label">{m.app_data_character()}</span>
@@ -243,7 +252,7 @@
 						<div class="preview-row">
 							<span class="label">{m.app_data_records()}</span>
 							<span class="value">
-								{m.app_data_facts_messages({ facts: importPreview.counts.facts, messages: importPreview.counts.conversationTurns })}
+								{m.app_data_facts_messages({ facts: importPreview.counts.facts.toLocaleString(getLocale()), messages: importPreview.counts.conversationTurns.toLocaleString(getLocale()) })}
 							</span>
 						</div>
 					</div>
@@ -330,7 +339,9 @@
 
 <style>
 	.target-name { display: grid; gap: 8px; font-size: 13px; overflow-wrap: anywhere; }
-	.data-management { display: flex; flex-direction: column; gap: 28px; }
+	.data-management { display: flex; flex-direction: column; gap: 28px; min-width: 0; overflow-wrap: anywhere; }
+	.file-choice { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 13px; color: var(--text-secondary); }
+	.data-management :global(.btn) { max-width: 100%; white-space: normal; height: auto; overflow-wrap: anywhere; }
 
 	.actions { display: flex; flex-direction: column; gap: 24px; }
 
@@ -415,7 +426,7 @@
 
 	.mode-option {
 		display: grid;
-		grid-template-columns: auto 1fr;
+		grid-template-columns: auto minmax(0, 1fr);
 		grid-template-rows: auto auto;
 		gap: 0.25rem 0.75rem;
 		cursor: pointer;

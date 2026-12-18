@@ -4,6 +4,7 @@
 	import RestoredReminders from './RestoredReminders.svelte';
 	import { Dialog } from 'bits-ui';
 	import { m } from '$lib/paraglide/messages';
+	import { appDateTime, appFileSize } from '$lib/utils/app-format';
 	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
 	import Button from '$lib/components/ui/Button.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
@@ -48,7 +49,7 @@
 			success = true;
 		})}>
 			<Icon name="database" size={15} />
-			<span class="truncate">{m.app_profile_backup_now({ name: profileManager.active.name })}</span>
+			<span class="truncate" title={m.app_profile_backup_now({ name: profileManager.active.name })}>{m.app_profile_backup_now({ name: profileManager.active.name })}</span>
 		</Button>
 	{/snippet}
 	{#if unreadable}<p role="alert">{m.app_profile_backup_damaged()}</p>{/if}
@@ -61,7 +62,7 @@
 				{#if copy.personas}
 					<LegacySelector names={copy.personas.map(p => p.name)} bind:value={selections[copy.id]} />
 				{/if}
-				<span class="setting-desc">{new Date(copy.createdAt).toLocaleString()} · {(copy.bytes / 1048576).toFixed(1)} MB</span>
+				<span class="setting-desc">{appDateTime(copy.createdAt)} · {appFileSize(copy.bytes)}</span>
 			</div>
 			<div class="buttons">
 				<Button variant="secondary" onclick={() => run(() => profileManager.create({
@@ -86,7 +87,7 @@
 				{@const copy = deleting}
 				<div class="confirm">
 					<Dialog.Title>{m.app_profile_delete_backup()}</Dialog.Title>
-					<bdi>{copy.profile.name} · {new Date(copy.createdAt).toLocaleString()}</bdi>
+					<bdi>{copy.profile.name} · {appDateTime(copy.createdAt)}</bdi>
 					<Dialog.Description class="setting-desc">{m.app_profile_delete_backup_detail()}</Dialog.Description>
 					<div class="buttons">
 						<Dialog.Close class="btn btn-secondary">{m.app_data_cancel()}</Dialog.Close>
@@ -104,6 +105,7 @@
 <style>
 	.buttons { display: flex; justify-content: end; align-items: center; flex-wrap: wrap; gap: 6px; }
 	.truncate { max-width: min(260px, 68vw); overflow: hidden; text-overflow: ellipsis; }
+	.setting-label { overflow-wrap: anywhere; }
 	.confirm { padding: 20px; font-size: 14px; display: grid; gap: 12px; overflow-wrap: anywhere; }
 	[role=alert] { color: var(--color-error-text); font-size: 13px; }
 	[role=status] { color: var(--text-secondary); font-size: 13px; }

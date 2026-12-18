@@ -1,6 +1,7 @@
 <script lang="ts">
 	import { Icon } from '$lib/components/ui';
 	import { m } from '$lib/paraglide/messages';
+	import { isQuotaError } from '$lib/services/storage/quota';
 	import { isTauri } from '$lib/services/platform/platform';
 
 	interface Props {
@@ -16,7 +17,9 @@
 		try {
 			await onUpload(file);
 		} catch (e) {
-			uploadError = e instanceof Error ? e.message : m.app_ui_couldnt_add_model();
+			const messages: string[] = [m.app_look_invalid(), m.app_look_bones(), m.app_look_external()];
+			uploadError = isQuotaError(e) ? m.app_storage_full()
+				: e instanceof Error && messages.includes(e.message) ? e.message : m.app_ui_couldnt_add_model();
 		}
 	}
 	let fileInput: HTMLInputElement;
@@ -41,13 +44,13 @@
 				} else if (event.payload.type === 'drop') {
 					isDragging = false;
 					const vrmPath = event.payload.paths.find((p) => /\.vrm$/i.test(p));
-					if (!vrmPath) return;
-
-					const { readFile } = await import('@tauri-apps/plugin-fs');
-					const contents = await readFile(vrmPath);
-					const fileName = vrmPath.split(/[/\\]/).pop() || 'model.vrm';
-					const file = new File([contents], fileName, { type: 'application/octet-stream' });
-					void upload(file);
+					if (!vrmPath) { uploadError = m.app_look_invalid(); return; }
+					try {
+						const { readFile } = await import('@tauri-apps/plugin-fs');
+						const contents = await readFile(vrmPath);
+						const fileName = vrmPath.split(/[/\\]/).pop() || 'model.vrm';
+						if (!cancelled) void upload(new File([contents], fileName, { type: 'application/octet-stream' }));
+					} catch { uploadError = m.app_look_invalid(); }
 				}
 			});
 		})();
@@ -72,17 +75,15 @@
 		isDragging = false;
 
 		const file = e.dataTransfer?.files[0];
-		if (file && /\.vrm$/i.test(file.name)) {
-			void upload(file);
-		}
+		if (file && /\.vrm$/i.test(file.name)) void upload(file);
+		else if (file) uploadError = m.app_look_invalid();
 	}
 
 	function handleFileSelect(e: Event) {
 		const input = e.target as HTMLInputElement;
 		const file = input.files?.[0];
-		if (file && /\.vrm$/i.test(file.name)) {
-			void upload(file);
-		}
+		if (file && /\.vrm$/i.test(file.name)) void upload(file);
+		else if (file) uploadError = m.app_look_invalid();
 		// Reset input
 		input.value = '';
 	}
@@ -101,7 +102,12 @@
 	role="button"
 	tabindex="0"
 	onclick={handleClick}
-	onkeydown={(e) => e.key === 'Enter' && handleClick()}
+	onkeydown={e => {
+		if (e.key === 'Enter' || e.key === ' ') {
+			e.preventDefault();
+			handleClick();
+		}
+	}}
 >
 	<input
 		type="file"
@@ -129,6 +135,8 @@
 		align-items: center;
 		justify-content: center;
 		gap: 0.75rem;
+		text-align: center;
+		overflow-wrap: anywhere;
 		aspect-ratio: 1;
 		background: var(--bg-secondary);
 		border: 1px dashed var(--border-light);

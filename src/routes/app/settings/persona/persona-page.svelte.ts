@@ -4,6 +4,7 @@ import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 import { allEvents } from '$lib/data/events';
 import { defaultSystemRules } from '$lib/ai/prompt-builder';
 import { m } from '$lib/paraglide/messages';
+import { getLocale } from '$lib/paraglide/runtime';
 import type { CompletedEventRecord, EventType } from '$lib/types/events';
 
 // Achievement data with event definitions joined
@@ -51,7 +52,7 @@ export function createPersonaPageState() {
 	};
 
 	function formatAchievementDate(date: Date): string {
-		return new Date(date).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+		return new Date(date).toLocaleDateString(getLocale(), { month: 'short', day: 'numeric', year: 'numeric' });
 	}
 
 	// Persona form state
