@@ -67,3 +67,79 @@ for (const paired of [false, true]) {
 		expect(await readSave(page)).toEqual(original);
 	});
 }
+
+test('restore stays unavailable until the active character has loaded', async ({ page }) => {
+	await install(page);
+	const original = await readSave(page);
+	await create(page, 'Nori');
+	await ready(page, 'Nori');
+	await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await ready(page, 'Tsuki');
+
+	// Queue a write lock after the two-row directory inspection. The live
+	// character read has to wait, while the backup list can load independently.
+	await page.addInitScript(() => {
+		const read = IDBObjectStore.prototype.getAll;
+		IDBObjectStore.prototype.getAll = function (...args) {
+			const request = read.apply(this, args);
+			const count = args[1] ?? (args[0] as { count?: number } | null)?.count;
+			if (this.transaction.db.name === 'utsuwa-db' && this.name === 'characterStates' && count === 2) {
+				IDBObjectStore.prototype.getAll = read;
+				const lock = this.transaction.db.transaction('characterStates', 'readwrite').objectStore('characterStates');
+				const tick = () => {
+					if (document.documentElement.dataset.holdRead) lock.count().onsuccess = tick;
+				};
+				document.documentElement.dataset.holdRead = 'yes';
+				tick();
+			}
+			return request;
+		};
+	});
+	await page.goto('/app/settings/data', { waitUntil: 'commit' });
+	await page.locator('[data-hold-read]').waitFor({ state: 'attached' });
+	const restore = page.getByRole('button', { name: 'Restore as new companion' });
+	try {
+		const early = await restore.waitFor({ timeout: 1200 }).then(() => true, () => false);
+		expect(early).toBe(false);
+	} finally {
+		await page.evaluate(() => { delete document.documentElement.dataset.holdRead; });
+	}
+	await restore.click();
+	await expect(page.getByRole('button', { name: 'Back up Tsuki copy' })).toBeVisible({ timeout: 20000 });
+	const copy = await readSave(page);
+	expect(copy.storage).not.toBe(original.storage);
+	expect({ ...copy, storage: original.storage }).toEqual(original);
+});
+
+for (const result of ['failed', 'missing', 'mismatched']) {
+	test('a ' + result + ' character read after inspection opens recovery without a writable default', async ({ page }) => {
+		await install(page);
+		const original = await readSave(page);
+		await page.addInitScript(result => {
+			if (sessionStorage.getItem('failed-once')) return;
+			const read = IDBObjectStore.prototype.getAll;
+			IDBObjectStore.prototype.getAll = function (...args) {
+				const count = args[1] ?? (args[0] as { count?: number } | null)?.count;
+				if (this.transaction.db.name === 'utsuwa-db' && this.name === 'characterStates' && count === 1) {
+					sessionStorage.setItem('failed-once', 'yes');
+					IDBObjectStore.prototype.getAll = read;
+					if (result === 'failed') throw new DOMException('Transient read failure', 'UnknownError');
+					if (result === 'missing') return read.call(this, -1, 1);
+					// This record would trigger a time-based update on load.
+					const request = read.apply(this, args);
+					request.addEventListener('success', () => {
+						Object.assign(request.result[0], { id: 45, energy: 1, lastInteraction: new Date('2020-01-01') });
+					});
+					return request;
+				}
+				return read.apply(this, args);
+			};
+		}, result);
+		await page.reload();
+		await expect(page.getByRole('heading', { name: "Couldn't open this companion" })).toBeVisible();
+		await expect(page.locator('#character-name, .companions')).toHaveCount(0);
+		await page.getByRole('button', { name: 'Try again', exact: true }).click();
+		await ready(page, 'Tsuki');
+		expect(await readSave(page)).toEqual(original);
+	});
+}

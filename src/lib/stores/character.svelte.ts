@@ -10,6 +10,7 @@ import {
 import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import { browser } from '$app/environment';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
+import { profileSession } from '$lib/profiles/session';
 import {
 	getCharacterState,
 	saveCharacterState,
@@ -76,6 +77,11 @@ function createCharacterStore() {
 
 		try {
 			const loaded = await getCharacterState();
+			// Check the row before any reconciliation or time-based updates can write.
+			const expected = profileSession.expectedCharacterId;
+			if (!isReady && expected !== undefined && loaded.id !== expected) {
+				throw new Error('Companion changed during startup');
+			}
 			state = loaded;
 
 			let needsSave = false;
@@ -441,8 +447,6 @@ function createCharacterStore() {
 			};
 		}
 
-		loadState();
-
 		// Flush pending saves before the page unloads to prevent data loss.
 		// IndexedDB transactions started in beforeunload typically complete before teardown.
 		window.addEventListener('beforeunload', () => {
@@ -455,7 +459,9 @@ function createCharacterStore() {
 		});
 	}
 
+	const initialLoad = browser ? loadState() : Promise.resolve();
 	return {
+		initialLoad,
 		// Getters
 		get state() {
 			return state;

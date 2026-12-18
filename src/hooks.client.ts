@@ -7,11 +7,20 @@ import { bindStorage } from '$lib/db/storage-inventory';
 export async function init() {
 	if (!profilesEnabled) return;
 	try {
-		const { startupDirectory, validateDestination } = await import('$lib/profiles/directory');
-		const catalog = await startupDirectory();
-		if (catalog) await validateDestination(catalog);
+		const { startupDirectory } = await import('$lib/profiles/directory');
+		const { catalog, expectedId } = await startupDirectory();
 		profileSession.catalog = catalog;
+		profileSession.expectedCharacterId = expectedId;
 		bindStorage(catalog?.active ?? ORIGINAL, catalog?.activation ?? '', catalog?.converted);
+
+		// The backup list can finish before the live character read. Keep
+		// edit, switch and restore controls off screen until that read succeeds.
+		const { characterStore } = await import('$lib/stores/character.svelte');
+		await characterStore.initialLoad;
+		if (!characterStore.isReady) {
+			characterStore.haltSaves();
+			throw new Error('Active companion did not load');
+		}
 	} catch {
 		// Parse errors can contain a fragment of the saved connection.
 		console.error('Could not open companion data');

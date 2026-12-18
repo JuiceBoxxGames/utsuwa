@@ -83,16 +83,16 @@ export async function inspectProfile(id: string, initial = false, converted = fa
 		}
 		if (initial && db.verno === 1) {
 			await convertOriginal(db);
-			return '';
+			return null;
 		}
 		const rows = await db.table('characterStates').limit(2).toArray();
-		if (!rows.length && initial) return '';
+		if (!rows.length && initial) return null;
 		if (rows.length !== 1) throw new Error('Missing or ambiguous companion save');
 		const [character] = rows;
-		if (!character || typeof character.name !== 'string' || !Array.isArray(character.completedEvents) ||
+		if (!character || !Number.isSafeInteger(character.id) || typeof character.name !== 'string' || !Array.isArray(character.completedEvents) ||
 			!record(character.mood) || !record(character.personality) ||
 			!character.firstMet || !Number.isFinite(new Date(character.firstMet).getTime())) throw new Error('Incomplete companion save');
-		return character.name as string;
+		return { id: character.id as number, name: character.name as string };
 	} finally {
 		db.close();
 	}
@@ -163,11 +163,21 @@ async function convertOriginal(source: Dexie) {
 	try { localStorage.setItem(DIRECTORY_SIGNAL, '1'); } catch { /* directory already committed */ }
 }
 
+// An original save can predate the directory. Remember its row ID too so
+// a missing live read cannot turn an existing companion into a new install.
+export async function startupDirectory() {
+	const known = await readDirectory();
+	const startup = known ? { catalog: known, expectedId: undefined } : await inspectOriginal();
+	if (!startup.catalog) return startup;
+	const catalog = await collectUnfinished(startup.catalog);
+	const character = await validateDestination(catalog);
+	return { catalog, expectedId: character.id };
+}
+
 // Preserve unfinished copies for explicit removal. Only the creator holds this
 // lock while preparing a new profile. A killed window releases it automatically.
-export async function startupDirectory() {
-	const selected = await readDirectory() ?? await inspectOriginal();
-	if (!selected || !navigator.locks || !stagedIds().some(id => !selected.profiles.some(p => p.id === id))) {
+async function collectUnfinished(selected: Catalog) {
+	if (!navigator.locks || !stagedIds().some(id => !selected.profiles.some(p => p.id === id))) {
 		return selected;
 	}
 	return withCreationLock(async () => {
@@ -192,14 +202,14 @@ function unfinished(id: string, profiles: Profile[]): Profile {
 	return { id, name: availableName(m.app_profile_incomplete_copy(), profiles), archived: true, blocked: 'interrupted' };
 }
 
-async function inspectOriginal(): Promise<Catalog | null> {
+async function inspectOriginal() {
 	const inspect = async () => {
 		const catalog = await readDirectory();
-		if (catalog) return catalog;
+		if (catalog) return { catalog, expectedId: undefined };
 		validateSettings(ORIGINAL);
-		if (await Dexie.exists(storageFor(ORIGINAL).indexedDb)) await inspectProfile(ORIGINAL, true);
+		const original = await Dexie.exists(storageFor(ORIGINAL).indexedDb) ? await inspectProfile(ORIGINAL, true) : null;
 		if (await conversionPending()) throw new Error('Incomplete conversion');
-		return (await records.get('active')) ? readDirectory() : null;
+		return { catalog: await readDirectory(), expectedId: original?.id };
 	};
 	// The main window and overlay can start on the same frame.
 	return navigator.locks ? navigator.locks.request(DIRECTORY_DB + '.upgrade', inspect) : inspect();
@@ -208,8 +218,10 @@ async function inspectOriginal(): Promise<Catalog | null> {
 export async function validateDestination(catalog: Catalog) {
 	const profile = catalog.profiles.find(p => p.id === catalog.active);
 	if (!profile || profile.archived) throw new Error('Unavailable companion');
-	await inspectProfile(profile.id, false, catalog.converted);
+	const character = await inspectProfile(profile.id, false, catalog.converted);
+	if (!character) throw new Error('Missing companion');
 	validateSettings(profile.id);
+	return character;
 }
 
 export async function conversionPending() {
@@ -276,8 +288,9 @@ export async function recoveryOptions(originalName: string) {
 		}
 		if (profile.archived) continue;
 		try {
-			const name = await inspectProfile(profile.id, false, converted);
-			if (!copies.length) profile.name = availableName(name, profiles.filter(p => p.id !== profile.id));
+			const character = await inspectProfile(profile.id, false, converted);
+			if (!character) continue;
+			if (!copies.length) profile.name = availableName(character.name, profiles.filter(p => p.id !== profile.id));
 			validateSettings(profile.id);
 			available.push(profile);
 		} catch { /* never remove an unreadable store */ }

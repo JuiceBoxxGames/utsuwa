@@ -2,7 +2,7 @@
 
 ## What belongs to a companion
 
-The desktop client resolves the active ID in [the startup hook](../src/hooks.client.ts) before SvelteKit imports stores. [The inventory](../src/lib/db/storage-inventory.ts) owns the database names, file directories, keys and channels.
+The desktop client resolves the active ID in [the startup hook](../src/hooks.client.ts) before SvelteKit imports stores. The app waits for the live character read before showing controls. If a previously seen row disappears or its ID changes, startup stops before automatic updates can write. [The inventory](../src/lib/db/storage-inventory.ts) owns the database names, file directories, keys and channels.
 
 | Owner | Data |
 | --- | --- |
@@ -66,6 +66,6 @@ git archive d37d8928acea6252d5acae1ee1e2094a8fa694ce | tar -x -C "$previous"
 UTSUWA_TEST_RELEASE="$previous/build" cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol
 ```
 
-The first run opens two native WebViews with a synthetic populated save. It adds a wardrobe file, switches both windows, starts a switch from the overlay and checks that a reset requires the correct name. It compares the original records and file hashes after resetting the second companion. It also restores each backup and checks permissions and paused reminders. The second run opens an old schema 1 save with two distinct histories and checks both windows after switching. The third run edits the fixture with the released v0.23.1 frontend, upgrades, creates another companion, reopens the old frontend, uses its global reset and upgrades again. It compares saved records and file hashes. Finally it interrupts a second restore after the character state commits, deletes the test directory database and checks that recovery offers only complete companions. Only the test executable serves the old frontend. It uses today's Tauri host and does not install or run an older OS package.
+The first run opens two native WebViews with a synthetic populated save. It adds a wardrobe file, switches both windows, starts a switch from the overlay and checks that a reset requires the correct name. It compares the original records and file hashes after resetting the second companion. It delays the live character read to check that the restore button stays unavailable until the character loads. It restores each backup and checks permissions and paused reminders. The second run opens an old schema 1 save with two distinct histories and checks both windows after switching. The third run edits the fixture with the released v0.23.1 frontend, upgrades, creates another companion, reopens the old frontend, uses its global reset and upgrades again. It compares saved records and file hashes. Finally it interrupts a second restore after the character state commits, deletes the test directory database and checks that recovery offers only complete companions. Only the test executable serves the old frontend. It uses today's Tauri host and does not install or run an older OS package.
 
 An old desktop build sees the original companion. Its reset can erase that original. Before downgrading, preserve the recovery directory and export any companions you need to transfer. Test a rollback only with disposable data.

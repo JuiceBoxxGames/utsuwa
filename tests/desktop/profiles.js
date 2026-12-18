@@ -34,6 +34,32 @@ if (window.top === window && location.protocol !== 'about:') {
 			['blob:', 'data:'].includes(url.protocol)) return fetchLocal(request, init);
 		return Promise.reject(new Error('Offline test'));
 	};
+	// On a slow drive the backup list can be ready before the live character
+	// read. Hold that read behind a separate transaction in the main WebView.
+	let startupRead = 'unseen';
+	if (!rollback && !legacy && surface === 'main' && localStorage.getItem('probe-stage') === 'backup') {
+		const read = IDBObjectStore.prototype.getAll;
+		IDBObjectStore.prototype.getAll = function (...args) {
+			const request = read.apply(this, args);
+			if (this.name !== 'characterStates' || this.transaction.db.name !== 'utsuwa-db') return request;
+			const count = args[1] ?? args[0]?.count;
+			if (count === 2 && startupRead === 'unseen') {
+				startupRead = 'inspected';
+				const lock = this.transaction.db.transaction('characterStates', 'readwrite').objectStore('characterStates');
+				const end = performance.now() + 600;
+				const hold = () => {
+					if (performance.now() < end) lock.count().onsuccess = hold;
+				};
+				hold();
+			} else if (count === 1 && startupRead === 'inspected') {
+				IDBObjectStore.prototype.getAll = read;
+				request.addEventListener('success', () => {
+					if (request.result[0]?.id === 13) startupRead = 'loaded';
+				});
+			}
+			return request;
+		};
+	}
 	window.addEventListener('DOMContentLoaded', () => run().catch(fail), { once: true });
 
 	async function getRecords(database, storeName) {
@@ -421,6 +447,8 @@ if (window.top === window && location.protocol !== 'about:') {
 			return;
 		} else if (phase === 'backup') {
 			await button('Restore as new companion');
+			if (startupRead !== 'loaded') throw new Error('Restore preceded the character read, status ' + startupRead);
+			await log('verified restore waits for a slow character read');
 			localStorage.setItem('probe-stage', 'restored');
 			find('Restore as new companion').click();
 		} else if (phase === 'restored') {
