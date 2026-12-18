@@ -32,7 +32,7 @@
 		"test:browser": "playwright test"
 	},
 	"devDependencies": {
-		"@inlang/paraglide-js": "2.25.4",
+		"@inlang/paraglide-js": "3.5.1",
 		"@playwright/test": "1.62.1",
 		"@sveltejs/adapter-auto": "^7.0.0",
 		"@sveltejs/adapter-cloudflare": "^7.2.9",
