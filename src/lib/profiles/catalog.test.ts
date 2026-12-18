@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { catalogFor, updateCatalog, parseCatalog, ORIGINAL, type Profile } from './catalog.ts';
+import { confirmedCatalog, catalogFor, updateCatalog, parseCatalog, ORIGINAL, type Profile } from './catalog.ts';
 import { storageFor, listProfileTargets, STORAGE_INVENTORY } from '../db/storage-inventory.ts';
 
 const id = '2f5b3b6d-b2d8-4002-b000-71bee34ab728';
@@ -72,4 +72,30 @@ test('switching back uses new channels, rename keeps storage and archives are re
 	assert.throws(() => updateCatalog(archived, { type: 'archive', id: ORIGINAL }));
 	const restored = updateCatalog(archived, { type: 'restore', id });
 	assert.equal(updateCatalog(restored, { type: 'activate', id }).active, id);
+});
+
+test('conflicting directory copies require recovery even when both pass validation', () => {
+	const a = catalogFor('Tsuki');
+	const b = updateCatalog(a, { type: 'add', profile: other });
+	assert.deepEqual(confirmedCatalog(b, undefined), b);
+	assert.deepEqual(confirmedCatalog(null, b), b);
+	assert.deepEqual(confirmedCatalog(structuredClone(b), b), b);
+	assert.throws(() => confirmedCatalog(b, a));
+	assert.throws(() => confirmedCatalog(b, { ...b, active: ORIGINAL }));
+	assert.throws(() => parseCatalog({ ...b, activation: '' }));
+});
+
+test('partly removed or interrupted profiles cannot be activated or unarchived', () => {
+	const b = updateCatalog(catalogFor('Tsuki'), { type: 'add', profile: other });
+	const back = updateCatalog(b, { type: 'activate', id: ORIGINAL });
+	const archived = updateCatalog(back, { type: 'archive', id });
+	assert.throws(() => updateCatalog(archived, { type: 'remove', id }));
+	const deleting = updateCatalog(archived, { type: 'deleting', id });
+	assert.throws(() => updateCatalog(deleting, { type: 'restore', id }));
+	assert.throws(() => updateCatalog(deleting, { type: 'activate', id }));
+	assert.equal(updateCatalog(deleting, { type: 'remove', id }).profiles.length, 1);
+	const interrupted = updateCatalog(b, { type: 'archive', id: ORIGINAL });
+	interrupted.profiles[0].blocked = 'interrupted';
+	assert.throws(() => updateCatalog(interrupted, { type: 'restore', id: ORIGINAL }));
+	assert.throws(() => updateCatalog(interrupted, { type: 'deleting', id: ORIGINAL }));
 });

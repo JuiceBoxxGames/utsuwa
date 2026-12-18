@@ -9,6 +9,7 @@ export interface Profile {
 	name: string;
 	avatar?: string;
 	archived?: boolean;
+	blocked?: 'interrupted' | 'deleting';
 }
 
 export interface Catalog {
@@ -22,7 +23,10 @@ export interface Catalog {
 export type ProfileChange =
 	| { type: 'add'; profile: Profile }
 	| { type: 'rename'; id: string; name: string }
+	| { type: 'deleting'; id: string }
 	| { type: 'activate' | 'archive' | 'restore' | 'remove'; id: string };
+
+export type ManageProfile = Exclude<ProfileChange, { type: 'add' | 'deleting' }>;
 
 export function catalogFor(name: string, avatar?: string): Catalog {
 	return {
@@ -37,18 +41,30 @@ export const sameName = (a: string, b: string) =>
 export function parseCatalog(value: unknown): Catalog {
 	const c = value as Catalog;
 	if (c?.version !== 1 || !Number.isSafeInteger(c.revision) || c.revision < 0 ||
-		typeof c.activation !== 'string' || !Array.isArray(c.profiles)) throw new Error('Invalid directory');
+		!Array.isArray(c.profiles) || (c.activation === '' ? c.profiles.length !== 1 :
+			!isProfileId(c.activation) || c.activation === ORIGINAL)) throw new Error('Invalid directory');
 	const ids = new Set<string>();
 	for (const p of c.profiles) {
 		if (!isProfileId(p?.id) || ids.has(p.id) || typeof p.name !== 'string' || !p.name.trim() ||
 			(p.avatar !== undefined && typeof p.avatar !== 'string') ||
-			(p.archived !== undefined && typeof p.archived !== 'boolean')) throw new Error('Invalid profile');
+			(p.archived !== undefined && typeof p.archived !== 'boolean') ||
+			(p.blocked !== undefined && (!p.archived || (p.blocked !== 'interrupted' && p.blocked !== 'deleting'))) ||
+			(p.id === ORIGINAL && p.blocked === 'deleting')) throw new Error('Invalid profile');
 		ids.add(p.id);
 	}
 	if (!ids.has(ORIGINAL) || !c.profiles.some(p => p.id === c.active && !p.archived)) {
 		throw new Error('Missing active profile');
 	}
 	return c;
+}
+
+export function confirmedCatalog(primary: unknown, mirror: unknown): Catalog {
+	let a: Catalog | undefined, b: Catalog | undefined;
+	try { a = parseCatalog(primary); } catch { /* check the other copy */ }
+	try { b = parseCatalog(mirror); } catch { /* check the other copy */ }
+	if (a && b && JSON.stringify(a) !== JSON.stringify(b)) throw new Error('Conflicting companion directories');
+	if (a || b) return (a ?? b)!;
+	throw new Error('No readable companion directory');
 }
 
 export function updateCatalog(catalog: Catalog, change: ProfileChange): Catalog {
@@ -69,9 +85,13 @@ export function updateCatalog(catalog: Catalog, change: ProfileChange): Catalog 
 		next.activation = crypto.randomUUID();
 	} else if (change.type === 'archive' || change.type === 'restore') {
 		current!.archived = change.type === 'archive';
-	} else if (change.type === 'remove') {
+	} else if (change.type === 'deleting' || change.type === 'remove') {
 		if (!current?.archived || id === ORIGINAL) throw new Error('Protected profile');
-		next.profiles = next.profiles.filter(p => p.id !== id);
+		if (change.type === 'deleting') current.blocked = 'deleting';
+		else {
+			if (current.blocked !== 'deleting') throw new Error('Unconfirmed deletion');
+			next.profiles = next.profiles.filter(p => p.id !== id);
+		}
 	}
 	next.revision++;
 	return parseCatalog(next);

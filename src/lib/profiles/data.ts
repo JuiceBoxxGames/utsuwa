@@ -6,6 +6,7 @@ import type { SaveFile, LegacySaveFile } from '$lib/db/export';
 import { listProfileTargets, storageFor } from '$lib/db/storage-inventory';
 import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import type { AppMode } from '$lib/types/character';
+import { pauseRestoredActions } from './restored-actions';
 import { restoreBackup } from './backup';
 import { ORIGINAL, type Profile } from './catalog';
 import { inspectProfile } from './directory';
@@ -40,6 +41,7 @@ export async function stageProfile(draft: NewProfile): Promise<Profile> {
 	try {
 		if ('backup' in draft) {
 			await restoreBackup(draft.backup, destination, id);
+			await pauseRestoredActions(destination, id);
 		} else if ('save' in draft) {
 			const { importSave } = await import('$lib/db/export');
 			await importSave(draft.save, 'replace', destination);

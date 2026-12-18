@@ -7,12 +7,15 @@ import localforage from 'localforage';
 import { clearLookFiles } from '$lib/services/storage/looks';
 import { characterStore } from '$lib/stores/character.svelte';
 import { chatDraftStore } from '$lib/stores/chat-draft.svelte';
+import { flushPendingTurns } from '$lib/engine/memory-session';
+import { mcpStore } from '$lib/stores/mcp.svelte';
 import { chatStore } from '$lib/stores/chat.svelte';
+import { settingsStore } from '$lib/stores/settings.svelte';
 import { sttStore } from '$lib/stores/stt.svelte';
 import { ttsStore } from '$lib/stores/tts.svelte';
 import { reminderStore } from '$lib/stores/reminders.svelte';
 import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
-import { catalogFor, sameName, updateCatalog, ORIGINAL, type Catalog, type ProfileChange } from './catalog';
+import { catalogFor, sameName, updateCatalog, ORIGINAL, type Catalog, type ManageProfile } from './catalog';
 import { coordinate, SwitchFailure, type Failure } from './coordination';
 import { beginDataChange, commitDirectory, readDirectory } from './directory';
 import { discardProfile, stageProfile, type NewProfile } from './data';
@@ -26,6 +29,7 @@ const errors: Record<Failure, () => string> = {
 	peer: m.app_profile_peer_error,
 	destination: m.app_profile_unavailable,
 	backup: m.app_profile_backup_error,
+	remove: m.app_profile_remove_failed,
 	name: m.app_profile_duplicate
 };
 
@@ -47,7 +51,7 @@ async function pause(remote: boolean) {
 		try { await reminderStore.currentPoll; }
 		catch { throw new SwitchFailure('save'); }
 	}
-	if (chatStore.isLoading || sttStore.isListening || sttStore.isTranscribing ||
+	if (chatStore.isLoading || mcpStore.pendingConfirmation || sttStore.isListening || sttStore.isTranscribing ||
 		profileSession.pending || (remote && document.querySelector('[role=dialog][data-state=open]'))) {
 		throw new SwitchFailure('busy');
 	}
@@ -57,6 +61,7 @@ async function pause(remote: boolean) {
 	document.body.inert = true;
 	try {
 		chatDraftStore.rememberDraft();
+		await flushPendingTurns();
 		await characterStore.flushForSwitch();
 		await vrmGalleryStore.whenReady();
 		// The user may have opened Character directly on a first install.
@@ -162,14 +167,23 @@ async function create(draft: NewProfile) {
 	});
 }
 
-async function change(command: Exclude<ProfileChange, { type: 'add' }>) {
+async function change(command: ManageProfile) {
 	if (command.type === 'rename') checkName(command.name, command.id);
 	await exclusive(async verify => {
 		const base = current;
+		if (command.type === 'remove') {
+			// A partial removal must stay visible for retry. Never let either
+			// window open or restore its partially removed data.
+			const marked = updateCatalog(base, { ...command, type: 'deleting' });
+			await commitDirectory(base.revision, marked);
+			try { await discardProfile(command.id); }
+			catch { throw new SwitchFailure('remove'); }
+			await commitDirectory(marked.revision, updateCatalog(marked, command));
+			return;
+		}
 		const next = updateCatalog(base, command);
 		if (command.type === 'activate') await verify(next);
 		await commitDirectory(base.revision, next);
-		if (command.type === 'remove') await discardProfile(command.id);
 	});
 }
 
@@ -189,6 +203,7 @@ async function changeData(work: () => Promise<void>) {
 }
 
 async function reset() {
+	if (current.active === ORIGINAL) settingsStore.keepDeviceHotkeys();
 	await changeData(async () => {
 		const targets = listProfileTargets(STORAGE_INVENTORY, Object.keys(localStorage));
 		await db.transaction('rw', db.tables, async () => {

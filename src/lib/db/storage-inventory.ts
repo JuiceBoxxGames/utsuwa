@@ -34,6 +34,7 @@ export function storageFor(id: string, activation = '') {
 			...shared,
 			settings: prefix + 'utsuwa-settings',
 			mcp: prefix + 'utsuwa-mcp-v1',
+			pausedReminders: prefix + 'utsuwa-paused-reminders',
 			display: prefix + 'utsuwa-display',
 			animations: prefix + 'utsuwa-animations',
 			imagePrivacyAck: prefix + 'utsuwa-image-privacy-ack',

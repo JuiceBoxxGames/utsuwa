@@ -9,6 +9,7 @@
  * the Tauri HTTP plugin (CORS-free). stdio stays server-side.
  */
 import type { McpServerConfig, McpServerError, McpTool, McpToolResult } from '$lib/types/mcp';
+import { withProfileWrite } from '$lib/profiles/session';
 import { isTauri } from '$lib/services/platform';
 import { combineServerResults } from './protocol.ts';
 
@@ -51,9 +52,13 @@ export async function callTool(
 	toolName: string,
 	args: Record<string, unknown>
 ): Promise<McpToolResult> {
-	if (getMcpCapability() === 'client') {
-		const { callTool: callClientTool } = await import('./client.ts');
-		return callClientTool(server, toolName, args);
-	}
-	return postJson<McpToolResult>('/api/mcp/call', { server, toolName, args });
+	// Image search and preview fetches can also invoke MCP outside the
+	// active chat turn. Wait for those calls before switching companions.
+	return withProfileWrite(async () => {
+		if (getMcpCapability() === 'client') {
+			const { callTool: callClientTool } = await import('./client.ts');
+			return callClientTool(server, toolName, args);
+		}
+		return postJson<McpToolResult>('/api/mcp/call', { server, toolName, args });
+	});
 }

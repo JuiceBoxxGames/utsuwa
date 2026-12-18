@@ -74,7 +74,11 @@ function createSettingsStore() {
 			const saved = localStorage.getItem(DEVICE_HOTKEYS);
 			const shared = saved ? JSON.parse(saved)
 				: JSON.parse(localStorage.getItem(storageFor(ORIGINAL).localStorage.settings) ?? '{}').hotkeys;
-			hotkeys = { ...DEFAULT_HOTKEYS, ...shared };
+			const next = { ...DEFAULT_HOTKEYS };
+			for (const key of Object.keys(next) as (keyof HotkeyConfig)[]) {
+				if (typeof shared?.[key] === 'string') next[key] = shared[key];
+			}
+			hotkeys = next;
 		} catch { hotkeys = { ...DEFAULT_HOTKEYS }; }
 	}
 	loadDeviceHotkeys();
@@ -86,7 +90,8 @@ function createSettingsStore() {
 				JSON.stringify({
 					providerConfigs,
 					addedProviders,
-					hotkeys
+					// Retain the original format for older releases.
+					hotkeys: STORAGE_INVENTORY.indexedDb === storageFor(ORIGINAL).indexedDb ? hotkeys : undefined
 				})
 			);
 		}
@@ -319,6 +324,9 @@ function createSettingsStore() {
 		// Hotkeys
 		get hotkeys() {
 			return hotkeys;
+		},
+		keepDeviceHotkeys() {
+			if (profilesEnabled && !localStorage.getItem(DEVICE_HOTKEYS)) saveHotkeys();
 		},
 		setHotkey,
 		resetHotkeys

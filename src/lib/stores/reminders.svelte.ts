@@ -1,4 +1,5 @@
 import { profileSession } from '$lib/profiles/runtime';
+import { pausedReminderIds } from '$lib/profiles/restored-actions';
 import { browser } from '$app/environment';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import { db } from '$lib/db';
@@ -44,7 +45,8 @@ async function loadUpcoming() {
 		.toArray();
 
 	items.sort((a, b) => a.triggerAt.getTime() - b.triggerAt.getTime());
-	upcoming = items as Reminder[];
+	const paused = pausedReminderIds();
+	upcoming = items.filter(item => !paused.has(item.id!)) as Reminder[];
 }
 
 async function loadRecentFired() {
@@ -95,8 +97,9 @@ async function pollDueReminders() {
 		.between([0, new Date(0)], [0, nowDate], true, true)
 		.toArray();
 
+	const paused = pausedReminderIds();
 	for (const reminder of due) {
-		if (reminder.id === undefined) continue;
+		if (reminder.id === undefined || paused.has(reminder.id)) continue;
 
 		// Atomic claim: only the first caller/window gets to process this row.
 		const claimed = await db.reminders

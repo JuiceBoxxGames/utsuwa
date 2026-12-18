@@ -1,4 +1,6 @@
 import Dexie, { type EntityTable } from 'dexie';
+import { CURRENT_SCHEMA, LEGACY_STORES } from './schema';
+import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import { STORAGE_INVENTORY, type Inventory } from './storage-inventory';
 import type { CharacterState } from '$lib/types/character';
 import type { Fact, SessionSummary, ConversationTurn, Reminder } from '$lib/types/memory';
@@ -43,14 +45,7 @@ export class UtsuwaDatabase extends Dexie {
 		const LEGACY_PERSONA_ACTIVE_KEY = names.localStorage.legacyPersonaActiveId;
 
 		// Version 1: Original multi-persona schema (legacy)
-		this.version(1).stores({
-			characterStates: '++id, &personaId, updatedAt',
-			companion: '++id, &personaId',
-			facts: '++id, personaId, category, importance, createdAt',
-			sessions: '++id, personaId, startedAt',
-			conversationTurns: '++id, personaId, sessionId, createdAt',
-			completedEvents: '++id, personaId, eventId, completedAt'
-		});
+		this.version(1).stores(LEGACY_STORES);
 
 		// Version 2: Single companion - remove personaId indexes, remove companion table
 		this.version(2)
@@ -77,6 +72,7 @@ export class UtsuwaDatabase extends Dexie {
 				let personaPrompt =
 					'You are a friendly AI assistant named Utsuwa. You communicate through a VRM avatar and can express emotions through facial expressions and gestures. Be helpful, conversational, and engaging.';
 				let personaExtensions = {};
+				let hasCard = false;
 
 				if (typeof window !== 'undefined') {
 					try {
@@ -87,14 +83,14 @@ export class UtsuwaDatabase extends Dexie {
 							// Get active or default persona
 							const activeCard = cards[savedActiveId || 'default'] || cards['default'];
 							if (activeCard) {
+								hasCard = true;
 								personaName = activeCard.name || personaName;
 								personaPrompt = activeCard.systemPrompt || personaPrompt;
 								personaExtensions = activeCard.extensions || {};
 							}
 						}
-						// Clean up legacy localStorage
-						localStorage.removeItem(LEGACY_PERSONA_CARDS_KEY);
-						localStorage.removeItem(LEGACY_PERSONA_ACTIVE_KEY);
+						// This transaction cannot roll back localStorage. Keep
+						// the source cards until the user explicitly resets.
 					} catch {
 						// Ignore localStorage errors during migration
 					}
@@ -104,9 +100,10 @@ export class UtsuwaDatabase extends Dexie {
 				await characterStates.clear();
 
 				// Create unified state with persona fields
-				if (defaultState) {
-					const { personaId: _personaId, ...rest } = defaultState as Record<string, unknown>;
+				if (defaultState || hasCard) {
+					const { personaId: _personaId, ...rest } = (defaultState ?? {}) as Record<string, unknown>;
 					await characterStates.add({
+						...createDefaultCharacterState(),
 						...rest,
 						name: personaName,
 						systemPrompt: personaPrompt,
@@ -147,7 +144,7 @@ export class UtsuwaDatabase extends Dexie {
 		});
 
 		// Version 6: Add dismissed flag so recentFired notifications survive a reload.
-		this.version(6).stores({
+		this.version(CURRENT_SCHEMA).stores({
 			characterStates: '++id, updatedAt',
 			facts: '++id, category, importance, createdAt',
 			sessions: '++id, startedAt',

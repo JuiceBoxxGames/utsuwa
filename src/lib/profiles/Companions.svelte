@@ -7,14 +7,14 @@
 	import NewCompanion from './NewCompanion.svelte';
 	import ProfilePortrait from './ProfilePortrait.svelte';
 	import { profileManager, profileError } from './manager.svelte';
-	import { ORIGINAL, type Profile, type ProfileChange } from './catalog';
+	import { ORIGINAL, type Profile, type ManageProfile } from './catalog';
 
 	let editing = $state.raw<Profile>();
 	let name = $state('');
 	let deleting = $state(false);
 	let error = $state('');
 	const archived = $derived(profileManager.profiles.filter(p => p.archived));
-	async function change(command: Exclude<ProfileChange, { type: 'add' }>) {
+	async function change(command: ManageProfile) {
 		error = '';
 		try { await profileManager.change(command); editing = undefined; }
 		catch (e) { error = profileError(e); }
@@ -53,9 +53,16 @@
 				<summary>{m.app_profile_archived()} ({archived.length})</summary>
 				{#each archived as profile (profile.id)}
 					<div class="companion">
-						<ProfilePortrait {profile} size={32} />
-						<bdi class="identity">{profile.name}</bdi>
-						<Button variant="secondary" onclick={() => change({ type: 'restore', id: profile.id })}>{m.app_profile_restore()}</Button>
+						{#if !profile.blocked}<ProfilePortrait {profile} size={32} />{/if}
+						<div class="identity">
+							<bdi>{profile.name}</bdi>
+							{#if profile.blocked}
+								<span class="setting-desc">{profile.blocked === 'deleting' ? m.app_profile_remove_failed() : m.app_profile_interrupted()}</span>
+							{/if}
+						</div>
+						{#if !profile.blocked}
+							<Button variant="secondary" onclick={() => change({ type: 'restore', id: profile.id })}>{m.app_profile_restore()}</Button>
+						{/if}
 						{#if profile.id !== ORIGINAL}
 							<Button variant="ghost" class="btn-icon" aria-label={m.app_profile_delete_title({ name: profile.name })} onclick={() => edit(profile, true)}><Icon name="trash" size={15}/></Button>
 						{/if}

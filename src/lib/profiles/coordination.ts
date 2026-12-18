@@ -3,7 +3,7 @@ import type { Catalog } from './catalog';
 import { validateDestination } from './directory';
 import { testWindows } from './runtime';
 
-export type Failure = 'busy' | 'save' | 'peer' | 'destination' | 'backup' | 'name' | 'photos';
+export type Failure = 'busy' | 'save' | 'peer' | 'destination' | 'backup' | 'name' | 'photos' | 'remove';
 export class SwitchFailure extends Error {
 	kind: Failure;
 	constructor(kind: Failure) {

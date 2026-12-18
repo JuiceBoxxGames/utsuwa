@@ -5,6 +5,7 @@ import { MAX_WORKING_MEMORY_TURNS } from '$lib/types/memory';
 import * as memoryStorage from '$lib/services/storage/memory';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import { summarizeTurns } from './session-summary';
+import { profileSession } from '$lib/profiles/session';
 
 // Working memory store (single instance for the session)
 let workingMemory: WorkingMemory = {
@@ -104,6 +105,39 @@ export async function ensureSession(): Promise<number | undefined> {
 	}
 }
 
+// A switch reloads the document. Keep failed writes in order for a retry
+// before giving up that window's only copy. The turn and the session count
+// commit separately, so retrying the latter must never add a second turn.
+type PendingTurn = { turn: Omit<ConversationTurn, 'id'>; inserted: boolean };
+const pendingTurns: PendingTurn[] = [];
+let writing: Promise<void> | undefined;
+async function persistTurns() {
+	while (pendingTurns.length) {
+		const entry = pendingTurns[0];
+		const turn = entry.turn;
+		if (!entry.inserted) {
+			turn.sessionId ??= await ensureSession();
+			await memoryStorage.saveConversationTurn(turn);
+			entry.inserted = true;
+			if (turn.sessionId !== undefined) currentSessionTurnCount++;
+		}
+		if (turn.sessionId !== undefined) {
+			await memoryStorage.updateSession(turn.sessionId, {
+				messageCount: currentSessionTurnCount,
+				endedAt: turn.createdAt
+			});
+		}
+		pendingTurns.shift();
+	}
+}
+
+export async function flushPendingTurns() {
+	while (pendingTurns.length || writing) {
+		writing ??= persistTurns().finally(() => { writing = undefined; });
+		await writing;
+	}
+}
+
 // Record a conversation turn: mirror it into working memory AND persist it to
 // IndexedDB so history survives reloads and exports aren't empty. Persistence
 // failures are non-fatal: the in-RAM copy still drives the current session.
@@ -116,15 +150,9 @@ export async function recordTurn(
 	addTurnToWorkingMemory(full);
 	openChannel()?.postMessage({ role: full.role, content: full.content, createdAt: full.createdAt.toISOString() } satisfies RemoteTurn);
 
+	pendingTurns.push({ turn: full, inserted: false });
 	try {
-		await memoryStorage.saveConversationTurn(full);
-		if (sessionId !== undefined) {
-			currentSessionTurnCount++;
-			await memoryStorage.updateSession(sessionId, {
-				messageCount: currentSessionTurnCount,
-				endedAt: full.createdAt
-			});
-		}
+		await flushPendingTurns();
 	} catch (e) {
 		console.debug('[Memory] Failed to persist conversation turn:', e);
 	}
@@ -155,11 +183,13 @@ async function finalizeStaleSessions(): Promise<void> {
 	try {
 		const sessions = await memoryStorage.getSessions();
 		for (const session of sessions) {
+			if (profileSession.paused) return;
 			if (session.id === undefined) continue;
 			if (session.id === workingMemory.currentSessionId) continue;
 			if (session.summary && session.summary.length > 0) continue;
 
 			const turns = await memoryStorage.getConversationTurns({ sessionId: session.id });
+			if (profileSession.paused) return;
 			if (turns.length === 0) continue;
 
 			const { summary, keyTopics, emotionalArc } = summarizeTurns(turns);

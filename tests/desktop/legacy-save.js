@@ -1,6 +1,6 @@
 // Frozen v0.23.1 layout, deliberately independent of the application's schema.
 // Only execute in an empty test origin. A previously used database is a test failure.
-async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki') {
+async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki', schema = 6) {
 	if (localStorage.length) throw new Error('Fixture must run in a fresh test origin');
 	const now = new Date();
 	const original = {
@@ -15,7 +15,7 @@ async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki') {
 		streakLastDate: null, completedEvents: ['fixture-event'], createdAt: now, updatedAt: now
 	};
 	// Dexie multiplies its schema version by ten in IndexedDB.
-	const request = indexedDB.open('utsuwa-db', 60);
+	const request = indexedDB.open('utsuwa-db', schema * 10);
 	await new Promise((resolve, reject) => {
 		request.onerror = () => reject(request.error);
 		request.onupgradeneeded = event => {
@@ -24,8 +24,21 @@ async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki') {
 			/** @param {string} name @param {string[]} fields @param {object} row */
 			function table(name, fields, row) {
 				const store = db.createObjectStore(name, { keyPath: 'id', autoIncrement: true });
+				if (schema === 1) {
+					store.createIndex('personaId', 'personaId', { unique: name === 'characterStates' || name === 'companion' });
+					Object.assign(row, { personaId: 'default' });
+					if (name === 'characterStates') store.add({ ...row, id: 77, personaId: 'other', name: 'Retained legacy state' });
+				}
 				for (const field of fields) store.createIndex(field, field === '[executed+triggerAt]' ? ['executed', 'triggerAt'] : field);
 				store.add(row);
+			}
+			if (schema === 1) {
+				table('companion', [], { id: 55, content: 'Old companion record' });
+				localStorage.setItem('utsuwa-persona-cards', JSON.stringify({
+					default: { name, systemPrompt: original.systemPrompt },
+					other: { name: 'Retained second card' }
+				}));
+				localStorage.setItem('utsuwa-persona-active-id', 'default');
 			}
 			table('characterStates', ['updatedAt'], original);
 			table('facts', ['category', 'importance', 'createdAt'], {
@@ -37,7 +50,7 @@ async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki') {
 				id: 21, sessionId: 71, role: 'user', content: 'Original private message', createdAt: now
 			});
 			table('completedEvents', ['eventId', 'completedAt'], { id: 91, eventId: 'fixture-event', completedAt: now });
-			table('reminders', ['sessionId', 'triggerAt', 'executed', 'dismissed', '[executed+triggerAt]'], {
+			if (schema === 6) table('reminders', ['sessionId', 'triggerAt', 'executed', 'dismissed', '[executed+triggerAt]'], {
 				id: 31, content: 'Original reminder', sessionId: 71, triggerAt: new Date('2099-01-01'), executed: 0, createdAt: now
 			});
 		};

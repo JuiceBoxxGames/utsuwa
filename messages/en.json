@@ -1189,7 +1189,7 @@
 	"app_profile_delete_backup": "Delete this backup?",
 	"app_profile_delete_backup_detail": "This removes only the selected recovery copy. Your companions stay on this device.",
 	"app_profile_backups": "Local backups",
-	"app_profile_backup_hint": "These copies include your saved connections, memories, reminders and files. They stay on this device. Restoring creates a separate companion.",
+	"app_profile_backup_hint": "Local backups include saved connections, memories, reminders and files. Restoring creates a separate companion. Review paused reminders here and turn MCP servers back on in Settings > MCP.",
 	"app_profile_backup_now": "Back up {name}",
 	"app_profile_backup_verified": "Backup verified.",
 	"app_profile_empty_backups": "No local backups yet.",
@@ -1238,5 +1238,14 @@
 	"app_avatar_unavailable": "Couldn't read a saved avatar. The original selection is still saved.",
 	"app_avatar_save_failed": "Couldn't save the selected avatar.",
 	"app_profile_replace_detail": "Replace this companion's character, memories, chats and milestones. This also clears their reminders. Settings, connections and files stay in place.",
-	"app_profile_existing_detail": "Each companion has separate chats, memories, settings and files. You can switch back at any time."
+	"app_profile_existing_detail": "Each companion has separate chats, memories, settings and files. You can switch back at any time.",
+	"app_profile_remove_failed": "Deletion is incomplete. Retry Delete to remove the remaining files.",
+	"app_profile_interrupted": "Changes were interrupted. Restore a backup in Settings > Data to open a complete copy.",
+	"app_profile_separate": "Start a separate companion",
+	"app_profile_separate_detail": "A new companion can use separate storage while you recover this save. Your existing data stays in place.",
+	"app_profile_paused_reminders": "Restored reminders",
+	"app_profile_paused_detail": "These reminders are paused so the copy won't repeat a task. Resume only the ones you still need. Past reminders stay paused.",
+	"app_profile_resume_reminder": "Resume",
+	"app_profile_reminder_failed": "Couldn't update the restored reminders. Try again.",
+	"app_profile_past_reminder": "This reminder has already passed. Set a new one in chat."
 }

@@ -1,4 +1,6 @@
 import localforage from 'localforage';
+import Dexie from 'dexie';
+import { LEGACY_STORES } from '$lib/db/schema';
 import { blobKey, lookFiles } from '$lib/services/storage/looks';
 import type { UtsuwaDatabase } from '$lib/db';
 import { listProfileTargets, storageFor, type Inventory } from '$lib/db/storage-inventory';
@@ -17,6 +19,7 @@ type Entry =
 export interface Snapshot {
 	id: string;
 	version: 1;
+	legacy?: true;
 	createdAt: number;
 	profile: Profile;
 	entries: Entry[];
@@ -32,7 +35,8 @@ function verify(expected: Uint8Array, actual: Uint8Array) {
 async function manifest(io: BackupIO, id: string): Promise<Snapshot> {
 	const snapshot = decodeRecord(await io.read(id, 0, false)) as Snapshot;
 	if (snapshot?.version !== 1 || snapshot.id !== id || !isProfileId(snapshot.profile?.id) ||
-		!Array.isArray(snapshot.entries) || !snapshot.entries.some(e => e.kind === 'table' && e.table === 'characterStates')) {
+		!Array.isArray(snapshot.entries) || !snapshot.entries.some(e => e.kind === 'settings') ||
+		(!snapshot.legacy && !snapshot.entries.some(e => e.kind === 'table' && e.table === 'characterStates'))) {
 		throw new Error('Invalid recovery copy');
 	}
 	return snapshot;
@@ -51,9 +55,13 @@ export async function removeBackup(id: string) {
 
 // Call only after both windows have flushed and paused. Photos and VRMs are
 // transferred one chunk at a time. The manifest is the last part published.
-export async function makeBackup(db: UtsuwaDatabase, profile: Profile): Promise<Snapshot> {
+export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot> {
 	const source = storageFor(profile.id);
-	if (db.name !== source.indexedDb || await db.characterStates.count() !== 1) throw new Error('Missing source profile');
+	await db.open();
+	const legacy = db.verno === 1;
+	if (db.name !== source.indexedDb || (!legacy && await db.table('characterStates').count() !== 1)) {
+		throw new Error('Missing source profile');
+	}
 	const id = crypto.randomUUID();
 	const io = await backupIO();
 	const entries: Entry[] = [];
@@ -108,7 +116,7 @@ export async function makeBackup(db: UtsuwaDatabase, profile: Profile): Promise<
 		const settings = listProfileTargets(source, Object.keys(localStorage)).localStorage
 			.map(key => [key, localStorage.getItem(key)]);
 		entries.push({ kind: 'settings', range: await write(settings) });
-		const snapshot: Snapshot = { id, version: 1, createdAt: Date.now(), profile, entries, bytes: total };
+		const snapshot: Snapshot = { id, version: 1, legacy: legacy || undefined, createdAt: Date.now(), profile, entries, bytes: total };
 		await writePart(0, encodeRecord(snapshot));
 		await io.finish(id);
 		return await manifest(io, id);
@@ -133,11 +141,27 @@ function translateKey(key: string, from: Inventory, to: Inventory): string {
 // the coordinator can expose it in the directory or make it active.
 export async function restoreBackup(id: string, db: UtsuwaDatabase, destination: string) {
 	const to = storageFor(destination);
-	if (destination === ORIGINAL || db.name !== to.indexedDb || await db.characterStates.count()) {
+	if (destination === ORIGINAL || db.name !== to.indexedDb || await Dexie.exists(db.name)) {
 		throw new Error('Restore needs an unused profile');
 	}
 	const io = await backupIO();
 	const snapshot = await manifest(io, id);
+	if (snapshot.legacy) {
+		const legacy = new Dexie(db.name);
+		legacy.version(1).stores(LEGACY_STORES);
+		try {
+			await restoreEntries(legacy, io, snapshot, to);
+		} finally {
+			legacy.close();
+		}
+		// Upgrade only the fresh copy. The encrypted file retains every
+		// pre-migration persona, including those the old app did not select.
+		await db.open();
+	} else await restoreEntries(db, io, snapshot, to);
+}
+
+async function restoreEntries(db: Dexie, io: BackupIO, snapshot: Snapshot, to: Inventory) {
+	const { id } = snapshot;
 	const from = storageFor(snapshot.profile.id);
 	async function read(range: Range, mime?: string) {
 		const parts: ArrayBuffer[] = [];

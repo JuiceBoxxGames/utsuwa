@@ -1182,7 +1182,7 @@
 	"app_profile_delete_backup": "このバックアップを削除しますか？",
 	"app_profile_delete_backup_detail": "選択したバックアップだけを削除します。コンパニオンはこの端末に残ります。",
 	"app_profile_backups": "ローカルバックアップ",
-	"app_profile_backup_hint": "保存済みの接続、記憶、リマインダー、ファイルが含まれます。この端末だけで保存され、復元すると別のコンパニオンが作成されます。",
+	"app_profile_backup_hint": "ローカルバックアップには接続情報、記憶、リマインダー、ファイルが含まれます。復元すると別のコンパニオンが作成されます。一時停止中のリマインダーはここで確認し、MCPサーバーは「設定」>「MCP」で再び有効にできます。",
 	"app_profile_backup_now": "{name}をバックアップ",
 	"app_profile_backup_verified": "バックアップを検証しました。",
 	"app_profile_empty_backups": "まだローカルバックアップはありません。",
@@ -1231,5 +1231,14 @@
 	"app_avatar_unavailable": "保存済みのアバターを読み込めませんでした。元の選択は保存されたままです。",
 	"app_avatar_save_failed": "選択したアバターを保存できませんでした。",
 	"app_profile_replace_detail": "このコンパニオンのキャラクター、記憶、チャット、節目の記録を置き換え、リマインダーを削除します。設定、接続情報、ファイルは残ります。",
-	"app_profile_existing_detail": "コンパニオンごとにチャット、記憶、設定、ファイルを個別に保存します。いつでも元のコンパニオンに戻れます。"
+	"app_profile_existing_detail": "コンパニオンごとにチャット、記憶、設定、ファイルを個別に保存します。いつでも元のコンパニオンに戻れます。",
+	"app_profile_remove_failed": "削除が完了していません。残ったファイルを削除するには、もう一度削除を実行してください。",
+	"app_profile_interrupted": "変更が中断されました。「設定」>「データ」でバックアップを復元し、完全なコピーを開いてください。",
+	"app_profile_separate": "別のコンパニオンで始める",
+	"app_profile_separate_detail": "このセーブデータを復旧する間、新しいコンパニオンを別の保存領域で使えます。現在のデータはそのまま残ります。",
+	"app_profile_paused_reminders": "復元したリマインダー",
+	"app_profile_paused_detail": "タスクの重複を防ぐため、コピー内ではリマインダーを一時停止しています。必要なものだけ再開してください。期限を過ぎたものは再開できません。",
+	"app_profile_resume_reminder": "再開",
+	"app_profile_reminder_failed": "復元したリマインダーを更新できませんでした。もう一度お試しください。",
+	"app_profile_past_reminder": "このリマインダーの期限は過ぎています。チャットで新しく設定してください。"
 }

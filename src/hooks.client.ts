@@ -7,13 +7,15 @@ import { bindStorage } from '$lib/db/storage-inventory';
 export async function init() {
 	if (!profilesEnabled) return;
 	try {
-		const { readDirectory, validateDestination } = await import('$lib/profiles/directory');
+		const { readDirectory, validateDestination, inspectOriginal } = await import('$lib/profiles/directory');
 		const catalog = await readDirectory();
 		if (catalog) await validateDestination(catalog);
+		else await inspectOriginal();
 		profileSession.catalog = catalog;
 		bindStorage(catalog?.active ?? ORIGINAL, catalog?.activation ?? '');
-	} catch (error) {
-		console.error('Could not open companion data', error);
+	} catch {
+		// Parse errors can contain a fragment of the saved connection.
+		console.error('Could not open companion data');
 		const { mount } = await import('svelte');
 		const { default: Recovery } = await import('$lib/profiles/Recovery.svelte');
 		mount(Recovery, { target: document.body });

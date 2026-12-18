@@ -1,0 +1,275 @@
+import { expect, test, type Page } from '@playwright/test';
+import { create, install, readSave, ready } from './profile-helpers';
+import { waitForHydration } from './helpers';
+
+test('a remote turn and its session metadata can fail separately without dropping or duplicating a message', async ({ page }) => {
+	await install(page, true);
+	const overlay = await page.context().newPage();
+	await overlay.goto('/overlay');
+	await waitForHydration(overlay, false);
+	await create(page, 'Quiet');
+	await ready(page, 'Quiet');
+	await expect(overlay.getByRole('button', { name: 'Switch companion, currently Quiet' })).toBeVisible();
+	await overlay.evaluate(async () => {
+		const storage = '/src/lib/db/index.ts';
+		const memory = '/src/lib/engine/memory-session.ts';
+		const { db } = await import(/* @vite-ignore */ storage);
+		const { recordTurn } = await import(/* @vite-ignore */ memory);
+		const insert = db.conversationTurns.add;
+		const update = db.sessions.update;
+		db.conversationTurns.add = db.sessions.update = async () => {
+			throw new DOMException('Disk full', 'QuotaExceededError');
+		};
+		Object.assign(window, {
+			allowInsert() { db.conversationTurns.add = insert; },
+			allowCount() { db.sessions.update = update; }
+		});
+		await recordTurn({ role: 'user', content: 'Only for Quiet' });
+		await recordTurn({ role: 'assistant', content: 'I remember' });
+	});
+	const switchBack = page.getByRole('button', { name: 'Switch to Tsuki' });
+	await switchBack.click();
+	await expect(page.getByRole('alert')).toContainText("Couldn't save your changes");
+	expect((await readSave(page)).turns).toEqual([]);
+	await overlay.evaluate('window.allowInsert()');
+	await switchBack.click();
+	await expect(page.getByRole('alert')).toContainText("Couldn't save your changes");
+	expect((await readSave(page)).turns).toHaveLength(1);
+	await overlay.evaluate('window.allowCount()');
+	await switchBack.click();
+	await ready(page, 'Tsuki');
+	await expect(overlay.getByRole('button', { name: 'Switch companion, currently Tsuki' })).toBeVisible();
+	expect((await readSave(page)).turns).toHaveLength(1);
+	await page.getByRole('button', { name: 'Switch to Quiet' }).click();
+	await ready(page, 'Quiet');
+	const restored = await readSave(page);
+	expect(restored.turns.map((t: { content: string }) => t.content)).toEqual(['Only for Quiet', 'I remember']);
+	expect(restored.sessions).toHaveLength(1);
+	expect(restored.sessions[0].messageCount).toBe(2);
+});
+
+test('draft photos, microphone permission and an unanswered tool request each block a switch', async ({ page }) => {
+	await install(page);
+	await create(page, 'Hoshi');
+	await ready(page, 'Hoshi');
+	const switchBack = page.getByRole('button', { name: 'Switch to Tsuki' });
+	await page.evaluate(async () => {
+		const path = '/src/lib/stores/chat-draft.svelte.ts';
+		const { chatDraftStore } = await import(/* @vite-ignore */ path);
+		chatDraftStore.addPending({ id: 'unfinished' }, URL.createObjectURL(new Blob(['photo'])));
+	});
+	await switchBack.click();
+	await expect(page.getByRole('alert')).toContainText('Send or remove the photos');
+	await page.evaluate(async () => {
+		const draft = '/src/lib/stores/chat-draft.svelte.ts';
+		const settings = '/src/lib/stores/settings.svelte.ts';
+		const recorder = '/src/lib/services/stt/openai-stt.ts';
+		const stt = '/src/lib/stores/stt.svelte.ts';
+		const { chatDraftStore } = await import(/* @vite-ignore */ draft);
+		if (chatDraftStore.pending.length !== 1) throw new Error('Lost attachment');
+		chatDraftStore.removePending('unfinished');
+		const { settingsStore } = await import(/* @vite-ignore */ settings);
+		settingsStore.markProviderAdded('local-stt');
+		const { openAiSttService } = await import(/* @vite-ignore */ recorder);
+		const { sttStore } = await import(/* @vite-ignore */ stt);
+		openAiSttService.startListening = () => new Promise(resolve => {
+			Object.assign(window, { declineMicrophone: () => resolve(false) });
+		});
+		void sttStore.startListening(() => {});
+	});
+	await switchBack.click();
+	await expect(page.getByRole('alert')).toContainText('Finish the current reply');
+	await page.evaluate('window.declineMicrophone()');
+	let count = 0;
+	const complete = Promise.withResolvers<void>();
+	await page.route('**/api/mcp/call', async route => {
+		count++;
+		await complete.promise;
+		await route.fulfill({ json: { content: 'done', isError: false } });
+	});
+	const toolRequest = page.waitForRequest('**/api/mcp/call');
+	await page.evaluate(async () => {
+		const path = '/src/lib/services/mcp/capability.ts';
+		const { callTool } = await import(/* @vite-ignore */ path);
+		Object.assign(window, { tool: callTool({ id: 'offline', enabled: true }, 'search', { q: 'daylight' }) });
+	});
+	await toolRequest;
+	try {
+		await switchBack.click();
+		await expect(page.getByRole('alert')).toContainText('Finish the current reply');
+		await ready(page, 'Hoshi');
+	} finally { complete.resolve(); }
+	await page.evaluate('window.tool');
+	await switchBack.click();
+	await ready(page, 'Tsuki');
+	expect(count).toBe(1);
+});
+
+async function configureChat(page: Page, key: string, model: string) {
+	await page.evaluate(async ({ key, model }) => {
+		const modulesPath = '/src/lib/stores/modules.svelte.ts';
+		const settingsPath = '/src/lib/stores/settings.svelte.ts';
+		const { modulesStore } = await import(/* @vite-ignore */ modulesPath);
+		const { settingsStore } = await import(/* @vite-ignore */ settingsPath);
+		settingsStore.markProviderAdded('openai');
+		settingsStore.setProviderConfig('openai', { apiKey: key, baseUrl: '', modelId: model });
+		await modulesStore.setModuleSettings('consciousness', { activeProvider: 'openai', activeModel: model });
+		await modulesStore.setModuleEnabled('consciousness', true);
+		const eventsPath = '/src/lib/engine/events.ts';
+		const dataPath = '/src/lib/data/events/index.ts';
+		const { eventsApi } = await import(/* @vite-ignore */ eventsPath);
+		const { allEvents } = await import(/* @vite-ignore */ dataPath);
+		await eventsApi.recordCompletedEvent(allEvents.find((e: { id: string }) => e.id === 'first_conversation'));
+	}, { key, model });
+}
+
+async function send(page: Page, text: string) {
+	const input = page.getByRole('textbox', { name: 'Message', exact: true });
+	await input.fill(text);
+	await page.getByRole('button', { name: 'Send message', exact: true }).click();
+	await expect(input).not.toHaveAttribute('readonly', '', { timeout: 15000 });
+	await expect.poll(async () => {
+		const turns = (await readSave(page)).turns;
+		return turns.at(-1)?.role;
+	}, { timeout: 15000 }).toBe('assistant');
+}
+
+test('outbound prompts, credentials, history and delayed broadcasts stay with their active companion', async ({ page }) => {
+	test.setTimeout(90000);
+	await install(page);
+	const requests: string[] = [];
+	await page.route('**/api/chat', async route => {
+		requests.push(route.request().postData()!);
+		const reply = 'Understood.\n```json\n{"mood_change":{"emotion":"happy","intensity_delta":0}}\n```';
+		await route.fulfill({ contentType: 'text/plain', body: '0:' + JSON.stringify(reply) + '\n' });
+	});
+	await configureChat(page, 'alpine-credential', 'gpt-4o-mini');
+	await create(page, 'Juniper');
+	await ready(page, 'Juniper');
+	await configureChat(page, 'forest-credential', 'gpt-4o');
+	await page.goto('/app');
+	await waitForHydration(page, false);
+	await send(page, 'Juniper owns the violet compass.');
+	const first = requests.join(' ');
+	expect(first).toContain('forest-credential');
+	expect(first).toContain('violet compass');
+	for (const other of ['alpine-credential', 'Original private', 'blue seashells', 'Original reminder', 'Private MCP']) {
+		expect(first).not.toContain(other);
+	}
+	const channels = await page.evaluate(async () => {
+		const path = '/src/lib/db/storage-inventory.ts';
+		return (await import(/* @vite-ignore */ path)).STORAGE_INVENTORY.broadcast;
+	});
+	const picker = (name: string) => page.getByRole('button', { name: 'Switch companion, currently ' + name });
+	await picker('Juniper').click();
+	await page.getByRole('button', { name: 'Tsuki', exact: true }).click();
+	await expect(picker('Tsuki')).toBeVisible({ timeout: 15000 });
+	requests.length = 0;
+	await send(page, 'Tsuki, what did we talk about?');
+	const second = requests.join(' ');
+	expect(second).toContain('alpine-credential');
+	expect(second).toContain('Original private prompt');
+	expect(second).toContain('Original private message');
+	for (const other of ['forest-credential', 'violet compass', 'Juniper']) expect(second).not.toContain(other);
+	// The fixture has enough interactions to trigger a relationship event.
+	const moment = page.getByRole('dialog');
+	if (await moment.isVisible()) await moment.getByRole('button', { name: 'Close', exact: true }).click();
+	await picker('Tsuki').click();
+	await page.getByRole('button', { name: 'Juniper', exact: true }).click();
+	await expect(picker('Juniper')).toBeVisible({ timeout: 15000 });
+	const current = await page.evaluate(async old => {
+		const path = '/src/lib/db/storage-inventory.ts';
+		const memoryPath = '/src/lib/engine/memory-session.ts';
+		const { getWorkingMemory, onRemoteTurn } = await import(/* @vite-ignore */ memoryPath);
+		const current = (await import(/* @vite-ignore */ path)).STORAGE_INVENTORY.broadcast;
+		const oldBus = new BroadcastChannel(old.memory);
+		const currentBus = new BroadcastChannel(current.memory);
+		const received = new Promise<void>(resolve => {
+			const stop = onRemoteTurn((turn: { content: string }) => {
+				if (turn.content === 'Current reply') { stop(); resolve(); }
+			});
+		});
+		oldBus.postMessage({ role: 'assistant', content: 'Stale reply', createdAt: new Date().toISOString() });
+		currentBus.postMessage({ role: 'assistant', content: 'Current reply', createdAt: new Date().toISOString() });
+		await received;
+		oldBus.close();
+		currentBus.close();
+		return { current, text: JSON.stringify(getWorkingMemory().turns) };
+	}, channels);
+	expect(current.current.memory).not.toBe(channels.memory);
+	expect(current.text).toContain('Current reply');
+	expect(current.text).toContain('violet compass');
+	expect(current.text).not.toContain('Stale reply');
+	expect(current.text).not.toContain('Original private message');
+});
+
+test('a reminder waiting behind a reply retains the old window until it dispatches once', async ({ page }) => {
+	await install(page);
+	await create(page, 'Pending');
+	await ready(page, 'Pending');
+	const button = page.getByRole('button', { name: 'Switch to Tsuki' });
+	await page.evaluate(async () => {
+		const store = '/src/lib/stores/chat.svelte.ts';
+		const reminders = '/src/lib/services/chat/reminder-chat.ts';
+		const { chatStore } = await import(/* @vite-ignore */ store);
+		const { sendReminderMessage } = await import(/* @vite-ignore */ reminders);
+		const output: string[] = [];
+		chatStore.setLoading(true);
+		sendReminderMessage((text: string) => output.push(text), 'deliver once');
+		Object.assign(window, { output, freeChat: () => chatStore.setLoading(false) });
+	});
+	// Use the manager directly to exercise the interval after the button
+	// becomes available but before the queued reminder runs.
+	const blocked = await page.evaluate(async () => {
+		const path = '/src/lib/profiles/manager.svelte.ts';
+		const { profileManager } = await import(/* @vite-ignore */ path);
+		(window as Window & { freeChat?: () => void }).freeChat?.();
+		return profileManager.change({ type: 'activate', id: 'original' }).then(() => false, () => true);
+	});
+	expect(blocked).toBe(true);
+	await expect.poll(() => page.evaluate('window.output')).toEqual(['deliver once']);
+	await button.click();
+	await ready(page, 'Tsuki');
+	expect((await readSave(page)).reminders[0].content).toBe('Original reminder');
+});
+
+test('concurrent switch requests do not double-commit or leave a window paused', async ({ page }) => {
+	test.setTimeout(90000);
+	await install(page, true);
+	const overlay = await page.context().newPage();
+	await overlay.goto('/overlay');
+	await waitForHydration(overlay, false);
+	await create(page, 'Paired');
+	await ready(page, 'Paired');
+	await expect(overlay.getByRole('button', { name: 'Switch companion, currently Paired' })).toBeVisible({ timeout: 15000 });
+	const revision = Number(await page.evaluate(() => localStorage.getItem('utsuwa.profiles.revision')));
+	for (const p of [page, overlay]) {
+		await p.evaluate(async () => {
+			const path = '/src/lib/profiles/manager.svelte.ts';
+			const { profileManager } = await import(/* @vite-ignore */ path);
+			const sync = new BroadcastChannel('test-start-both');
+			sync.onmessage = () => {
+				sync.close();
+				void profileManager.change({ type: 'activate', id: 'original' }).catch(() => {
+					document.documentElement.dataset.refused = 'true';
+				});
+			};
+		});
+	}
+	await page.evaluate(() => {
+		const sync = new BroadcastChannel('test-start-both');
+		sync.postMessage('go');
+		sync.close();
+	});
+	for (const p of [page, overlay]) {
+		await p.waitForFunction(prev => !document.body.inert && (document.documentElement.dataset.refused === 'true' ||
+			Number(localStorage.getItem('utsuwa.profiles.revision')) !== prev), revision);
+	}
+	const advanced = Number(await page.evaluate(() => localStorage.getItem('utsuwa.profiles.revision')));
+	expect([revision, revision + 1]).toContain(advanced);
+	if (advanced === revision) await page.getByRole('button', { name: 'Switch to Tsuki' }).click();
+	await ready(page, 'Tsuki');
+	await expect(overlay.getByRole('button', { name: 'Switch companion, currently Tsuki' })).toBeVisible({ timeout: 15000 });
+	expect(Number(await page.evaluate(() => localStorage.getItem('utsuwa.profiles.revision')))).toBe(revision + 1);
+	expect((await readSave(overlay)).storage).toEqual((await readSave(page)).storage);
+});

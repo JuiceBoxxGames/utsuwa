@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
+	import RestoredReminders from './RestoredReminders.svelte';
 	import { Dialog } from 'bits-ui';
 	import { m } from '$lib/paraglide/messages';
 	import SettingsSection from '$lib/components/settings/SettingsSection.svelte';
@@ -35,6 +36,8 @@
 		} catch (e) { error = profileError(e); }
 	}
 </script>
+
+<RestoredReminders />
 
 <SettingsSection title={m.app_profile_backups()} description={m.app_profile_backup_hint()}>
 	{#snippet actions()}

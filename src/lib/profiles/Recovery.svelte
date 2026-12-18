@@ -12,6 +12,7 @@
 	let backups = $state.raw<Snapshot[]>([]);
 	let failed = $state(false);
 	let busy = $state(false);
+	let ready = $state(false);
 
 	onMount(() => {
 		const updated = (event: StorageEvent) => {
@@ -23,16 +24,22 @@
 			const result = await listBackups();
 			backups = result.backups;
 			failed = result.unreadable;
-		}).catch(() => { failed = true; });
+		}).catch(() => { failed = true; }).finally(() => { ready = true; });
 		return () => window.removeEventListener('storage', updated);
 	});
 
-	async function recover(item: Profile | Snapshot) {
+	async function recover(item: Profile | Snapshot | 'fresh') {
 		if (busy || !options) return;
 		busy = true;
 		let staged: Profile | undefined;
 		try {
-			if ('entries' in item) {
+			if (item === 'fresh') {
+				staged = await stageProfile({
+					name: availableName('Utsuwa', options.profiles),
+					mode: 'companion', avatar: 'default-sample-b'
+				});
+				await confirmRecovery(options, staged);
+			} else if ('entries' in item) {
 				staged = await stageProfile({
 					name: availableName(m.app_profile_copy({ name: item.profile.name }), options.profiles),
 					backup: item.id
@@ -60,6 +67,10 @@
 		{#each options?.available ?? [] as profile}
 			<button class="btn btn-secondary" disabled={busy} onclick={() => recover(profile)}>{m.app_profile_open({ name: profile.name })}</button>
 		{/each}
+		{#if ready && options && !options.available.length && !backups.length}
+			<p>{m.app_profile_separate_detail()}</p>
+			<button class="btn btn-secondary" disabled={busy} onclick={() => recover('fresh')}>{m.app_profile_separate()}</button>
+		{/if}
 		{#each backups as backup}
 			<p>{backup.profile.name} · {new Date(backup.createdAt).toLocaleString()}</p>
 			<button class="btn btn-secondary" disabled={busy} onclick={() => recover(backup)}>{m.app_profile_restoring()}</button>

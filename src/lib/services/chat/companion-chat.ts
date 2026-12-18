@@ -504,11 +504,9 @@ export async function sendCompanionMessage(
 			const { run, skipped } = splitToolCalls(roundCalls);
 			// allSettled: one unexpected failure must not abort the whole turn —
 			// the model gets an error result and can still answer.
-			// Stop can release the chat UI before the remote tool has answered.
-			// Keep switching blocked until its outcome is known.
-			const settled = await untilAborted(withProfileWrite(() => Promise.allSettled(
+			const settled = await untilAborted(Promise.allSettled(
 				run.map((call) => runToolCall(call, mcpTools, mcpToolNames, confirmToolNames, signal))
-			)));
+			));
 			const toolEntries = collectToolResults(settled, run, skipped);
 			messages.push(...buildToolResultMessages(toolEntries));
 		}

@@ -1,3 +1,4 @@
+import { withProfileWrite } from '$lib/profiles/session';
 import { chatStore } from '$lib/stores/chat.svelte';
 import type { SendCompanionMessageOptions } from './companion-chat';
 import type { Reminder } from '$lib/types/memory';
@@ -36,14 +37,17 @@ export function sendReminderMessage(
 		return;
 	}
 
-	const startTime = Date.now();
-	const waitInterval = setInterval(() => {
-		if (!chatStore.isLoading) {
-			clearInterval(waitInterval);
-			sendFn(msg, options);
-		} else if (Date.now() - startTime > DEFAULT_TIMEOUT_MS) {
-			clearInterval(waitInterval);
-			console.error('[Reminder] Dropped: LLM still busy after 5 minutes:', msg);
+	// This reminder was already claimed. Keep the originating window
+	// alive through the gap between the previous reply and this delivery.
+	void withProfileWrite(async () => {
+		const startTime = Date.now();
+		while (chatStore.isLoading) {
+			if (Date.now() - startTime > DEFAULT_TIMEOUT_MS) {
+				console.error('[Reminder] Dropped because the LLM is still busy after 5 minutes');
+				return;
+			}
+			await new Promise(resolve => setTimeout(resolve, 500));
 		}
-	}, 500);
+		sendFn(msg, options);
+	}).catch(() => console.error('[Reminder] Could not send the pending reminder'));
 }
