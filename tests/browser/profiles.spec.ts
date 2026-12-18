@@ -534,3 +534,100 @@ test('long labels stay usable with a keyboard, in dark mode and on a small overl
 		await expect(picker).toBeFocused();
 	}
 });
+
+async function portableSave(page: Page) {
+	await page.goto('/app/settings/data');
+	await waitForHydration(page, false);
+	const [download] = await Promise.all([
+		page.waitForEvent('download'),
+		page.getByRole('button', { name: 'Download Save File' }).click()
+	]);
+	expect(download.suggestedFilename()).toMatch(/^utsuwa-save-[\dZT-]+-[a-f\d]+\.json$/);
+	const json = readFileSync(await download.path(), 'utf8');
+	for (const secret of ['fixture-only', 'never-share', 'Private MCP', 'private-key', 'Original reminder', 'custom-fixture']) {
+		expect(json).not.toContain(secret);
+	}
+	return JSON.parse(json);
+}
+
+async function openImport(page: Page, value: unknown) {
+	await page.getByLabel('Import save file').setInputFiles({
+		name: 'import.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(value))
+	});
+}
+
+test('JSON export and default import keep credentials out and restore dates and linked sessions in a fresh companion', async ({ page }) => {
+	await install(page);
+	const original = await readSave(page);
+	const value = await portableSave(page);
+	expect(value.data.character.name).toBe('Tsuki');
+	expect(value.data.facts[0].embedding).toBeUndefined();
+	await openImport(page, { ...value, version: '9.0' });
+	await expect(page.getByText('Invalid save file format')).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Import', exact: true })).toHaveCount(0);
+	await openImport(page, value);
+	await expect(page.locator('input[value="new"]')).toBeChecked();
+	await page.getByRole('button', { name: 'Import', exact: true }).click();
+	await expect(page.getByRole('button', { name: 'Back up Tsuki 2' })).toBeVisible({ timeout: 25000 });
+	const imported = await readSave(page);
+	expect(imported.storage).not.toEqual(original.storage);
+	expect(imported.character[0].name).toEqual('Tsuki');
+	expect(imported.settings).toEqual({});
+	expect(imported.mcp).toBeNull();
+	expect(imported.model).toBeNull();
+	expect(imported.reminders).toEqual([]);
+	expect(imported.assets.vrm['model-blob-custom-fixture']).toBeUndefined();
+	expect(imported.facts[0].content).toBe(original.facts[0].content);
+	expect(imported.turns[0].sessionId).toBe(imported.sessions[0].id);
+	expect(imported.turns[0].sessionId).not.toBe(original.sessions[0].id);
+	expect(await page.evaluate(async () => {
+		const path = '/src/lib/db/index.ts';
+		const { db } = await import(/* @vite-ignore */ path);
+		return (await db.sessions.toArray())[0].startedAt instanceof Date &&
+			(await db.conversationTurns.toArray())[0].createdAt instanceof Date;
+	})).toBe(true);
+	await page.goto('/app/settings/persona');
+	await page.getByRole('button', { name: 'Switch to Tsuki', exact: true }).click();
+	await ready(page, 'Tsuki');
+	expect(await readSave(page)).toEqual(original);
+});
+
+test('a named merge keeps the persona, replace drops old reminders and the verified backup can reverse both', async ({ page }) => {
+	test.setTimeout(90_000);
+	await install(page);
+	const original = await readSave(page);
+	const value = await portableSave(page);
+	value.data.character.name = 'Imported';
+	value.data.facts[0].content = 'New fact';
+	for (const [index, mode] of ['merge', 'replace'].entries()) {
+		await openImport(page, value);
+		await page.locator('input[value="' + mode + '"]').check();
+		const submit = page.getByRole('button', { name: 'Import', exact: true });
+		await page.locator('.target-name input').fill('Imported');
+		await expect(submit).toBeDisabled();
+		await page.locator('.target-name input').fill('Tsuki');
+		await submit.click();
+		await expect(page.getByRole('button', { name: 'Restore as new companion' })).toHaveCount(index + 1, { timeout: 30000 });
+		const changed = await readSave(page);
+		expect(changed.storage).toEqual(original.storage);
+		expect(changed.settings).toEqual(original.settings);
+		expect(changed.mcp).toEqual(original.mcp);
+		expect(changed.assets).toEqual(original.assets);
+		expect(changed.turns).toHaveLength(1);
+		expect(changed.sessions).toHaveLength(1);
+		expect(changed.turns[0].sessionId).toBe(changed.sessions[0].id);
+		if (mode === 'merge') {
+			expect(changed.character[0].name).toBe('Tsuki');
+			expect(changed.reminders).toEqual(original.reminders);
+			expect(changed.facts).toHaveLength(2);
+		} else {
+			expect(changed.character[0].name).toBe('Imported');
+			expect(changed.reminders).toEqual([]);
+			expect(changed.facts).toHaveLength(1);
+		}
+	}
+	await page.getByRole('button', { name: 'Restore as new companion' }).last().click();
+	await expect(page.getByRole('button', { name: 'Back up Tsuki copy' })).toBeVisible({ timeout: 25000 });
+	const restored = await readSave(page);
+	expect({ ...restored, storage: original.storage }).toEqual(original);
+});

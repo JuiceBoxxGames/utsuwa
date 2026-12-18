@@ -25,7 +25,8 @@
 	let isClearing = $state(false);
 	let showClearConfirm = $state(false);
 
-	let importFile = $state<File | null>(null);
+	let pendingSave: SaveFile | LegacySaveFile | null = null;
+	let fileSelection = 0;
 	let importPreview = $state<SaveFilePreview | null>(null);
 	let importMode = $state<'new' | 'merge' | 'replace'>(profilesEnabled ? 'new' : 'replace');
 	let confirmName = $state('');
@@ -42,7 +43,7 @@
 		isExporting = true;
 		exportMessage = null;
 		try {
-			const saveFile = await exportSave();
+			const saveFile = profilesEnabled ? await profileManager.exportCurrent() : await exportSave();
 			const { filename, savedToDownloads } = await downloadSaveFile(saveFile);
 			// The browser shows its own download UI; the desktop app writes silently,
 			// so tell the user where the file went.
@@ -57,63 +58,41 @@
 		}
 	}
 
-	function handleFileSelect(event: Event) {
-		const target = event.target as HTMLInputElement;
-		const file = target.files?.[0];
-
+	async function handleFileSelect(event: Event) {
+		const file = (event.target as HTMLInputElement).files?.[0];
 		if (!file) return;
-
-		importFile = file;
+		const selection = ++fileSelection;
+		pendingSave = null;
 		confirmName = '';
 		if (profilesEnabled) importMode = 'new';
 		importError = null;
 		importSuccess = null;
 		importPreview = null;
 
-		const reader = new FileReader();
-		reader.onload = (e) => {
-			try {
-				const json = JSON.parse(e.target?.result as string);
-				const validated = validateSaveFile(json);
-
-				if (!validated) {
-					importError = m.app_data_import_invalid();
-					importFile = null;
-					return;
-				}
-
-				importPreview = getSaveFilePreview(validated);
-			} catch {
-				importError = m.app_data_import_parse_failed();
-				importFile = null;
+		try {
+			const text = await file.text();
+			if (selection !== fileSelection) return;
+			const validated = validateSaveFile(JSON.parse(text));
+			if (!validated) {
+				importError = m.app_data_import_invalid();
+				return;
 			}
-		};
-		reader.readAsText(file);
+			pendingSave = validated;
+			importPreview = getSaveFilePreview(validated);
+		} catch (error) {
+			if (selection !== fileSelection) return;
+			importError = error instanceof SyntaxError ? m.app_data_import_parse_failed() : m.app_data_import_read_failed();
+		}
 	}
 
 	async function handleImport() {
-		if (!importFile || !importPreview) return;
+		const saveFile = pendingSave;
+		if (!saveFile || !importPreview || isImporting) return;
 
 		isImporting = true;
 		importError = null;
 
 		try {
-			const reader = new FileReader();
-			const saveFile = await new Promise<SaveFile | LegacySaveFile>((resolve, reject) => {
-				reader.onload = (e) => {
-					try {
-						const json = JSON.parse(e.target?.result as string);
-						const validated = validateSaveFile(json);
-						if (!validated) reject(new Error('Invalid save file'));
-						else resolve(validated);
-					} catch {
-						reject(new Error('Failed to parse file'));
-					}
-				};
-				reader.onerror = () => reject(new Error(m.app_data_import_read_failed()));
-				reader.readAsText(importFile!);
-			});
-
 			if (profilesEnabled) {
 				const mode = importMode;
 				if (mode === 'new') {
@@ -127,7 +106,7 @@
 			if (importMode === 'new') return;
 			const result = await importSave(saveFile, importMode);
 			importSuccess = result;
-			importFile = null;
+			pendingSave = null;
 			importPreview = null;
 
 			// Refresh the page after a short delay to reload stores
@@ -142,7 +121,8 @@
 	}
 
 	function cancelImport() {
-		importFile = null;
+		fileSelection++;
+		pendingSave = null;
 		importPreview = null;
 		importError = null;
 		importSuccess = null;
@@ -190,7 +170,7 @@
 		{#if profilesEnabled}<LocalBackups />{/if}
 
 		<!-- Export -->
-		<SettingsSection title={m.app_data_export_title()} description={m.app_profile_export_detail()}>
+		<SettingsSection title={m.app_data_export_title()} description={profilesEnabled ? m.app_profile_export_detail() : m.app_data_export_description()}>
 			<Button variant="secondary" onclick={handleExport} disabled={isExporting}>
 				{#snippet children()}
 					{#if isExporting}
@@ -219,6 +199,7 @@
 				type="file"
 				accept=".json"
 				onchange={handleFileSelect}
+				disabled={isImporting}
 				bind:this={fileInput}
 				class="settings-field settings-file" aria-label={m.app_data_import_file_aria()}
 			/>
@@ -267,18 +248,18 @@
 					<div class="import-mode">
 						{#if profilesEnabled}
 							<label class="mode-option">
-								<input type="radio" bind:group={importMode} value="new" />
+								<input type="radio" bind:group={importMode} onchange={() => confirmName = ''} value="new" />
 								<span class="mode-label">{m.app_profile_import()}</span>
 								<span class="mode-description">{m.app_profile_import_hint()}</span>
 							</label>
 						{/if}
 						<label class="mode-option">
-							<input type="radio" bind:group={importMode} value="replace" />
+							<input type="radio" bind:group={importMode} onchange={() => confirmName = ''} value="replace" />
 							<span class="mode-label">{m.app_data_replace()}</span>
-							<span class="mode-description">{m.app_data_replace_description()}</span>
+							<span class="mode-description">{profilesEnabled ? m.app_profile_replace_detail() : m.app_data_replace_description()}</span>
 						</label>
 						<label class="mode-option">
-							<input type="radio" bind:group={importMode} value="merge" />
+							<input type="radio" bind:group={importMode} onchange={() => confirmName = ''} value="merge" />
 							<span class="mode-label">{m.app_data_merge()}</span>
 							<span class="mode-description">{m.app_data_merge_description()}</span>
 						</label>

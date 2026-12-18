@@ -14,48 +14,15 @@ import {
 } from './import-dedup';
 import { listClearTargets, STORAGE_INVENTORY } from './storage-inventory';
 import { clampCharacterStats } from '$lib/engine/state-updates';
-import type {
-	CharacterState,
-	MoodState,
-	RelationshipStage,
-	PersonalityProfile
-} from '$lib/types/character';
+import type { CharacterState } from '$lib/types/character';
+import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import type { Fact, SessionSummary, ConversationTurn } from '$lib/types/memory';
 import type { CompletedEventRecord } from '$lib/types/events';
+import { profilesEnabled } from '$lib/profiles/runtime';
+import { SAVE_FILE_VERSION, validateSaveFile, type SaveFile, type LegacySaveFile } from './save-file';
+export { SAVE_FILE_VERSION, validateSaveFile, type SaveFile, type LegacySaveFile };
 
 const activeDatabase = db;
-
-export const SAVE_FILE_VERSION = '2.0';
-
-// V2 SaveFile - single companion architecture
-export interface SaveFile {
-	version: string;
-	exportedAt: string;
-	appVersion: string;
-	data: {
-		character: CharacterState; // Single unified character (persona + stats)
-		facts: Fact[];
-		sessions: SessionSummary[];
-		conversationTurns: ConversationTurn[];
-		completedEvents: CompletedEventRecord[];
-	};
-}
-
-// Legacy V1 SaveFile for import compatibility
-export interface LegacySaveFile {
-	version: string;
-	exportedAt: string;
-	appVersion?: string;
-	data: {
-		characterStates?: Array<Record<string, unknown>>;
-		companion?: Array<Record<string, unknown>>;
-		facts: Array<Record<string, unknown>>;
-		sessions: Array<Record<string, unknown>>;
-		conversationTurns: Array<Record<string, unknown>>;
-		completedEvents: Array<Record<string, unknown>>;
-		personas?: Array<Record<string, unknown>>;
-	};
-}
 
 export interface SaveFilePreview {
 	version: string;
@@ -71,14 +38,14 @@ export interface SaveFilePreview {
 }
 
 export async function exportSave(): Promise<SaveFile> {
-	const [characterStates, facts, sessions, conversationTurns, completedEvents] = await Promise.all(
-		[
+	const [characterStates, facts, sessions, conversationTurns, completedEvents] = await db.transaction(
+		'r', db.tables, () => Promise.all([
 			db.characterStates.toArray(),
 			db.facts.toArray(),
 			db.sessions.toArray(),
 			db.conversationTurns.toArray(),
 			db.completedEvents.toArray()
-		]
+		])
 	);
 
 	// Get the single character state (or use current store state). Runes are
@@ -115,6 +82,9 @@ export async function importSave(
 	mode: 'merge' | 'replace',
 	db = activeDatabase
 ): Promise<{ imported: number; skipped: number }> {
+	const validated = validateSaveFile(saveFile);
+	if (!validated) throw new Error('Invalid save file');
+	saveFile = validated;
 	let imported = 0;
 	let skipped = 0;
 
@@ -167,16 +137,18 @@ export async function importSave(
 	// instead of leaving cleared tables with partially-written data.
 	await db.transaction(
 		'rw',
-		[db.characterStates, db.facts, db.sessions, db.conversationTurns, db.completedEvents],
+		db.tables,
 		async () => {
 			if (mode === 'replace') {
-				// Clear all existing data
+				// A reminder from a replaced session could otherwise send its text
+				// to a different persona. Desktop saves it in the verified backup.
 				await Promise.all([
 					db.characterStates.clear(),
 					db.facts.clear(),
 					db.sessions.clear(),
 					db.conversationTurns.clear(),
-					db.completedEvents.clear()
+					db.completedEvents.clear(),
+					...(profilesEnabled ? [db.reminders.clear()] : [])
 				]);
 			}
 
@@ -215,56 +187,26 @@ export async function importSave(
 				if (firstCharState || firstPersona) {
 					const existing = await db.characterStates.toCollection().first();
 					if (!existing || mode === 'replace') {
-						// Build merged character state
+						const defaults = createDefaultCharacterState();
+						const importedState = Object.fromEntries(
+							Object.keys(defaults).filter(key => firstCharState?.[key] != null)
+								.map(key => [key, firstCharState![key]])
+						);
 						const mergedState = {
-					// Persona fields from persona or defaults
-					name: (firstPersona?.name as string) || 'Utsuwa',
-					systemPrompt:
-						(firstPersona?.systemPrompt as string) ||
-						'You are a friendly AI assistant named Utsuwa.',
-					extensions: (firstPersona?.extensions as Record<string, unknown>) || {},
-					// Character fields from state or defaults
-					mood: (firstCharState?.mood as MoodState) || {
-						primary: 'neutral' as const,
-						intensity: 50,
-						causes: []
-					},
-					energy: (firstCharState?.energy as number) ?? 100,
-					affection: (firstCharState?.affection as number) ?? 0,
-					trust: (firstCharState?.trust as number) ?? 0,
-					intimacy: (firstCharState?.intimacy as number) ?? 0,
-					comfort: (firstCharState?.comfort as number) ?? 0,
-					respect: (firstCharState?.respect as number) ?? 0,
-					appMode: 'dating_sim' as const,
-					relationshipStage: (firstCharState?.relationshipStage as RelationshipStage) || 'stranger',
-					personality: (firstCharState?.personality as PersonalityProfile) || {
-						openness: 0,
-						warmth: 20,
-						assertiveness: -10,
-						playfulness: 10,
-						sensitivity: 20,
-						likesTeasing: 0,
-						prefersDirectness: -10,
-						romanticStyle: 'slow_burn' as const
-					},
-					lastInteraction: (firstCharState?.lastInteraction as Date | null) || null,
-					firstMet: (firstCharState?.firstMet as Date) || new Date(),
-					daysKnown: (firstCharState?.daysKnown as number) ?? 0,
-					totalInteractions: (firstCharState?.totalInteractions as number) ?? 0,
-					currentStreak: (firstCharState?.currentStreak as number) ?? 0,
-					longestStreak: (firstCharState?.longestStreak as number) ?? 0,
-					streakLastDate: (firstCharState?.streakLastDate as string | null) || null,
-					completedEvents: (firstCharState?.completedEvents as string[]) || [],
-					createdAt: (firstCharState?.createdAt as Date) || new Date(),
-					updatedAt: new Date()
-				};
-				await db.characterStates.add(clampCharacterStats(mergedState as CharacterState));
-				imported++;
-			} else {
-				await mergeMarkersInto(existing, firstCharState?.completedEvents);
-				skipped++;
-			}
-		}
+							...defaults, ...importedState,
+							name: firstPersona?.name || defaults.name,
+							systemPrompt: firstPersona?.systemPrompt || 'You are a friendly AI assistant named Utsuwa.',
+							extensions: firstPersona?.extensions || {},
+							appMode: 'dating_sim',
+							updatedAt: new Date()
+						};
+						await db.characterStates.add(clampCharacterStats(mergedState as CharacterState));
+						imported++;
+					} else {
+						await mergeMarkersInto(existing, firstCharState?.completedEvents);
+						skipped++;
+					}
+				}
 
 				// Import facts/sessions/turns/events (cast from legacy format)
 				await importCollection(db.facts, v1File.data.facts as unknown as Fact[], factKey);
@@ -282,40 +224,9 @@ export async function importSave(
 	);
 
 	// Reload character store to pick up imported data
-	if (db === activeDatabase) await characterStore.loadState();
+	if (db === activeDatabase && !profilesEnabled) await characterStore.loadState();
 
 	return { imported, skipped };
-}
-
-export function validateSaveFile(json: unknown): SaveFile | LegacySaveFile | null {
-	if (!json || typeof json !== 'object') return null;
-
-	const obj = json as Record<string, unknown>;
-
-	// Check required fields
-	if (typeof obj.version !== 'string') return null;
-	if (typeof obj.exportedAt !== 'string') return null;
-	if (!obj.data || typeof obj.data !== 'object') return null;
-
-	const data = obj.data as Record<string, unknown>;
-
-	// V2 format check
-	if (obj.version.toString().startsWith('2.')) {
-		if (!data.character) return null;
-		if (!Array.isArray(data.facts)) return null;
-		if (!Array.isArray(data.sessions)) return null;
-		if (!Array.isArray(data.conversationTurns)) return null;
-		if (!Array.isArray(data.completedEvents)) return null;
-		return json as SaveFile;
-	}
-
-	// V1 format check
-	const v1RequiredArrays = ['facts', 'sessions', 'conversationTurns', 'completedEvents'];
-	for (const key of v1RequiredArrays) {
-		if (!Array.isArray(data[key])) return null;
-	}
-
-	return json as LegacySaveFile;
 }
 
 export function getSaveFilePreview(saveFile: SaveFile | LegacySaveFile): SaveFilePreview {
@@ -350,15 +261,16 @@ export async function downloadSaveFile(
 	const json = JSON.stringify(saveFile, null, 2);
 	const blob = new Blob([json], { type: 'application/json' });
 
-	// Date plus time so two exports on the same day never overwrite each other
-	// on desktop, where the file is written directly instead of auto-renamed.
-	const stamp = new Date().toISOString().slice(0, 16).replace('T', '-').replace(':', '');
-	const filename = `utsuwa-save-${stamp}.json`;
+	// Desktop writes directly to Downloads. Two companions may be exported
+	// within the same minute, and profile names should stay out of file paths.
+	const stamp = new Date().toISOString().replace('T', '-').replaceAll(':', '').replace('.', '-');
+	const filename = `utsuwa-save-${stamp}-${crypto.getRandomValues(new Uint32Array(1))[0].toString(16)}.json`;
 	const savedToDownloads = await saveToDownloads(filename, blob);
 	return { filename, savedToDownloads };
 }
 
 export async function clearAllData(): Promise<void> {
+	if (profilesEnabled) throw new Error('Desktop resets require a confirmed companion and backup');
 	// Other windows (the desktop overlay, extra tabs) stop saving first so they
 	// can't write their in-memory state back over the wipe, then reload after it.
 	const channel =

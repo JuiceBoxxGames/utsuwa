@@ -117,7 +117,7 @@
 	"app_data_title": "Data Management",
 	"app_data_description": "Export your data as a save file or import a previous save. All data is stored locally in your browser.",
 	"app_data_export_title": "Export Save",
-	"app_data_export_description": "Download all your data as a JSON file. Includes character states, memories, conversation history, and milestones.",
+	"app_data_export_description": "The JSON file includes your character, memories, chats and milestones. It leaves out reminders, settings, connections and files.",
 	"app_data_exporting": "Exporting...",
 	"app_data_download": "Download Save File",
 	"app_data_export_saved": "Saved to your Downloads folder as {filename}",
@@ -1236,5 +1236,7 @@
 	"app_look_cooldown_detail": "Applies to your companion across all avatars. Set to 0 for no wait. You can change looks anytime.",
 	"app_look_missing": "File unavailable",
 	"app_avatar_unavailable": "Couldn't read a saved avatar. The original selection is still saved.",
-	"app_avatar_save_failed": "Couldn't save the selected avatar."
+	"app_avatar_save_failed": "Couldn't save the selected avatar.",
+	"app_profile_replace_detail": "Replace this companion's character, memories, chats and milestones. This also clears their reminders. Settings, connections and files stay in place.",
+	"app_profile_existing_detail": "Each companion has separate chats, memories, settings and files. You can switch back at any time."
 }

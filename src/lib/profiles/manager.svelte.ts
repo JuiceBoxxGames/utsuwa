@@ -1,5 +1,6 @@
 import { m } from '$lib/paraglide/messages';
 import { db } from '$lib/db';
+import { exportSave, type SaveFile } from '$lib/db/export';
 import { STORAGE_INVENTORY, listProfileTargets, storageFor } from '$lib/db/storage-inventory';
 import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import localforage from 'localforage';
@@ -128,6 +129,13 @@ async function backup() {
 	} catch { throw new SwitchFailure('backup'); }
 }
 
+async function exportCurrent() {
+	let result: SaveFile | undefined;
+	await exclusive(async () => { result = await exportSave(); });
+	if (!result) throw new SwitchFailure('save');
+	return result;
+}
+
 async function registerOriginal() {
 	if (!catalog) {
 		const first = { ...current, revision: 1 };
@@ -199,6 +207,6 @@ export const profileManager = {
 	get visible() { return current.profiles.filter(p => !p.archived); },
 	get original() { return current.active === ORIGINAL; },
 	get busy() { return busy; },
-	start, create, change, changeData, reset,
+	start, create, change, changeData, reset, exportCurrent,
 	backup: () => exclusive(backup)
 };

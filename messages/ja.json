@@ -117,7 +117,7 @@
 	"app_data_title": "データ管理",
 	"app_data_description": "データをセーブファイルとしてエクスポートしたり、以前のセーブをインポートしたりできます。データはすべてブラウザ内にローカル保存されます。",
 	"app_data_export_title": "セーブをエクスポート",
-	"app_data_export_description": "すべてのデータをJSONファイルとしてダウンロードします。キャラクターの状態、記憶、会話履歴、節目が含まれます。",
+	"app_data_export_description": "JSONファイルにはキャラクター、記憶、チャット、節目の記録が含まれます。リマインダー、設定、接続情報、ファイルは含まれません。",
 	"app_data_exporting": "エクスポート中…",
 	"app_data_download": "セーブファイルをダウンロード",
 	"app_data_export_saved": "ダウンロードフォルダに{filename}として保存しました",
@@ -1229,5 +1229,7 @@
 	"app_look_cooldown_detail": "このコンパニオンの全アバターに適用されます。0 で待ち時間なし。手動ではいつでも変更できます。",
 	"app_look_missing": "ファイルが見つかりません",
 	"app_avatar_unavailable": "保存済みのアバターを読み込めませんでした。元の選択は保存されたままです。",
-	"app_avatar_save_failed": "選択したアバターを保存できませんでした。"
+	"app_avatar_save_failed": "選択したアバターを保存できませんでした。",
+	"app_profile_replace_detail": "このコンパニオンのキャラクター、記憶、チャット、節目の記録を置き換え、リマインダーを削除します。設定、接続情報、ファイルは残ります。",
+	"app_profile_existing_detail": "コンパニオンごとにチャット、記憶、設定、ファイルを個別に保存します。いつでも元のコンパニオンに戻れます。"
 }

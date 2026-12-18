@@ -53,7 +53,7 @@
 					<Dialog.Title class="title">{m.app_profile_new()}</Dialog.Title>
 					<Dialog.Close class="btn btn-ghost btn-icon" aria-label={m.app_ui_close()}><Icon name="x" size={16}/></Dialog.Close>
 				</header>
-				<Dialog.Description class="description">{m.app_profile_new_detail()}</Dialog.Description>
+				<Dialog.Description class="description">{profileManager.profiles.length === 1 ? m.app_profile_new_detail() : m.app_profile_existing_detail()}</Dialog.Description>
 				<label class="field">{m.app_profile_label()}
 					<input class="settings-field" required maxlength="64" dir="auto" autocomplete="off" bind:value={name} />
 				</label>

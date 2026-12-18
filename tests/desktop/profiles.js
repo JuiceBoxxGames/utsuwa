@@ -4,13 +4,18 @@ if (window.top === window && location.protocol !== 'about:') {
 	const invoke = (command, args) => window.__TAURI_INTERNALS__.invoke(command, args);
 	const log = message => invoke('probe_progress', { message: surface + ' ' + message });
 	const fail = error => invoke('probe_done', { error: surface + ' ' + location.pathname + ' ' + String(error) });
+	if (rollback) {
+		window.addEventListener('securitypolicyviolation', e => log('Blocked by ' + e.violatedDirective));
+		window.addEventListener('error', e => log('Script error ' + (e.error?.name || 'loading asset')));
+		window.addEventListener('unhandledrejection', e => log('Unhandled ' + e.reason?.name));
+	}
 	const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
 	const find = label => Array.from(document.querySelectorAll('button')).find(b =>
 		b.textContent.trim() === label || b.getAttribute('aria-label') === label);
 	async function until(read, description) {
 		const deadline = Date.now() + 40_000;
 		while (Date.now() < deadline) {
-			const ready = read();
+			const ready = await read();
 			if (ready) return ready;
 			const problem = document.querySelector('[role=alert]');
 			if (problem) throw new Error(problem.textContent);
@@ -93,7 +98,119 @@ if (window.top === window && location.protocol !== 'about:') {
 			fact.content !== '椿 remembers blue seashells' || turn.sessionId !== 71 || reminder.sessionId !== 71 ||
 			!localStorage.getItem(prefix + 'utsuwa-settings')?.includes('fixture-only')) throw new Error('Recovery mismatch');
 	}
+	async function create(reuse) {
+		(await button('Add companion')).click();
+		const field = await until(() => document.querySelector('.new-companion input.settings-field'), 'creation form');
+		field.value = 'Nori';
+		field.dispatchEvent(new Event('input', { bubbles: true }));
+		if (reuse) {
+			const options = document.querySelectorAll('.new-companion input[type=radio]');
+			if (options.length !== 2) throw new Error('Missing provider choice');
+			options[1].click();
+		}
+		await until(() => !find('Create and switch')?.disabled && find('Create and switch'), 'enabled create');
+		localStorage.setItem('probe-stage', 'added');
+		find('Create and switch').click();
+		await log('requested create');
+	}
+
+	async function previousRelease() {
+		const persona = '/app/settings/persona';
+		const data = '/app/settings/data';
+		const previous = '?v0.23.1';
+		const phase = localStorage.getItem('probe-stage');
+		const advance = (stage, href) => {
+			localStorage.setItem('probe-stage', stage);
+			location.replace(href);
+		};
+		const rows = async prefix => JSON.stringify(await Promise.all(
+			['characterStates', 'facts', 'sessions', 'conversationTurns', 'completedEvents', 'reminders']
+				.map(name => getRecords(prefix + 'utsuwa-db', name))
+		));
+		const compare = async (key, prefix) => {
+			if (await rows(prefix) !== localStorage.getItem(key)) throw new Error('Unexpected record change in ' + key);
+		};
+		await log('v0.23.1 comparison ' + (phase || 'setup'));
+		if (location.pathname.endsWith('robots.txt')) {
+			const bytes = await seedReleasedSave(false, 'Before edit');
+			localStorage.setItem('probe-bytes', String(bytes));
+			advance('released', persona + previous);
+			return;
+		}
+		if (phase === 'released' || phase === 'downgrade') {
+			const expected = phase === 'released' ? 'Before edit' : 'Tsuki';
+			const field = await until(() => {
+				const input = document.querySelector('#character-name');
+				return input?.value === expected && input;
+			}, 'the released character');
+			if (find('Add companion')) throw new Error('Rollback loaded the new code');
+			if (phase === 'released') {
+				field.value = 'Tsuki';
+				field.dispatchEvent(new Event('input', { bubbles: true }));
+				field.dispatchEvent(new Event('blur'));
+				await until(async () => (await getRecords('utsuwa-db', 'characterStates'))[0]?.name === 'Tsuki', 'released write');
+				localStorage.setItem('probe-A', await rows(''));
+			}
+			await verify('');
+			await compare('probe-A', '');
+			if (phase === 'released') advance('upgrade', persona);
+			else advance('reset', data + previous);
+			return;
+		}
+		if (phase === 'upgrade') {
+			await button('Add companion');
+			await verify('');
+			await compare('probe-A', '');
+			await create(true);
+		} else if (phase === 'added') {
+			await button('Switch to Tsuki');
+			const [catalog] = await getRecords('utsuwa.profiles.v1', 'records');
+			const prefix = 'utsuwa.profile.' + catalog.active + '.';
+			const connection = localStorage.getItem(prefix + 'utsuwa-settings');
+			if (!connection?.includes('fixture-only') || connection.includes('never-share')) throw new Error('Bad provider copy');
+			localStorage.setItem('probe-prefix', prefix);
+			localStorage.setItem('probe-connection', connection);
+			localStorage.setItem('probe-B', await rows(prefix));
+			await compare('probe-A', '');
+			advance('downgrade', persona + previous);
+			return;
+		} else if (phase === 'reset') {
+			(await button('Clear All Data')).click();
+			const confirm = await button('Yes, Delete Everything');
+			localStorage.setItem('probe-stage', 'wiped');
+			confirm.click();
+		} else if (phase === 'wiped') {
+			await button('Clear All Data');
+			if (localStorage.getItem('utsuwa-settings') || (await getRecords('utsuwa-db', 'facts')).length) {
+				throw new Error('The released reset did not clear A');
+			}
+			advance('reopen', data);
+			return;
+		} else if (phase === 'reopen') {
+			await button('Back up Nori');
+			const prefix = localStorage.getItem('probe-prefix');
+			if (localStorage.getItem('probe-connection') !== localStorage.getItem(prefix + 'utsuwa-settings')) {
+				throw new Error('The released reset reached the other provider');
+			}
+			await compare('probe-B', prefix);
+			const restore = await button('Restore as new companion');
+			localStorage.setItem('probe-stage', 'recovered');
+			restore.click();
+		} else if (phase === 'recovered') {
+			await button('Back up Tsuki copy');
+			const [catalog] = await getRecords('utsuwa.profiles.v1', 'records');
+			const copy = 'utsuwa.profile.' + catalog.active + '.';
+			await verify(copy);
+			await compare('probe-A', copy);
+			await compare('probe-B', localStorage.getItem('probe-prefix'));
+			await invoke('probe_done', { error: '' });
+			return;
+		} else throw new Error('Unknown rollback test stage');
+		await until(() => false, 'navigation after ' + phase);
+	}
+
 	async function run() {
+		if (rollback) return previousRelease();
 		await log('opened ' + location.pathname);
 		if (location.pathname.endsWith('robots.txt')) {
 			if (surface === 'main') {
@@ -124,14 +241,7 @@ if (window.top === window && location.protocol !== 'about:') {
 			await verify('');
 			await log('verified legacy data');
 			await addLook();
-			find('Add companion').click();
-			const field = await until(() => document.querySelector('.new-companion input.settings-field'), 'creation form');
-			field.value = 'Nori';
-			field.dispatchEvent(new Event('input', { bubbles: true }));
-			await until(() => !find('Create and switch')?.disabled && find('Create and switch'), 'enabled create');
-			localStorage.setItem('probe-stage', 'added');
-			find('Create and switch').click();
-			await log('requested create');
+			await create(false);
 		} else if (phase === 'added') {
 			await button('Switch to Tsuki');
 			await waitOverlay('Nori');

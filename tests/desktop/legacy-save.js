@@ -1,10 +1,10 @@
 // Frozen v0.23.1 layout, deliberately independent of the application's schema.
 // Only execute in an empty test origin. A previously used database is a test failure.
-async function seedReleasedSave(encodedBlobs = false) {
+async function seedReleasedSave(encodedBlobs = false, name = 'Tsuki') {
 	if (localStorage.length) throw new Error('Fixture must run in a fresh test origin');
 	const now = new Date();
 	const original = {
-		id: 13, name: 'Tsuki', systemPrompt: 'Original private prompt', extensions: {},
+		id: 13, name, systemPrompt: 'Original private prompt', extensions: {},
 		mood: { primary: 'neutral', intensity: 50, causes: [] }, energy: 100,
 		affection: 353, trust: 51, intimacy: 40, comfort: 78, respect: 66,
 		appMode: 'dating_sim', relationshipStage: 'friend',

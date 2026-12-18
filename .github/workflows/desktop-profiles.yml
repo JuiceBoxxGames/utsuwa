@@ -52,12 +52,25 @@ jobs:
           TAURI_ENV_PLATFORM: ${{ matrix.platform }}
       - name: Test recovery files
         run: cargo test --locked --manifest-path src-tauri/Cargo.toml --lib
+      - name: Check out the v0.23.1 frontend for rollback tests
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v4
+        with:
+          ref: d37d8928acea6252d5acae1ee1e2094a8fa694ce
+          path: .e2e-tmp/previous
+          persist-credentials: false
+      - name: Build the released frontend
+        working-directory: .e2e-tmp/previous
+        env:
+          TAURI_ENV_PLATFORM: ${{ matrix.platform }}
+        run: |
+          pnpm install --frozen-lockfile
+          pnpm build
       - name: Test upgrade, switch, overlay and recovery in native webviews
         shell: bash
         run: |
           args=(cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol)
           if [[ "$RUNNER_OS" == Linux ]]; then
-            xvfb-run -a "${args[@]}"
-          else
-            "${args[@]}"
+            args=(xvfb-run -a "${args[@]}")
           fi
+          "${args[@]}"
+          UTSUWA_TEST_RELEASE=.e2e-tmp/previous/build "${args[@]}"
