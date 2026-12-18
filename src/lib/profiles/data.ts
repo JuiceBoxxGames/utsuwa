@@ -2,7 +2,6 @@ import Dexie from 'dexie';
 import localforage from 'localforage';
 import { clearLookFiles } from '$lib/services/storage/looks';
 import { UtsuwaDatabase } from '$lib/db/database';
-import type { SaveFile, LegacySaveFile } from '$lib/db/export';
 import { listProfileTargets, storageFor } from '$lib/db/storage-inventory';
 import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import type { AppMode } from '$lib/types/character';
@@ -16,7 +15,12 @@ export type NewProfile = {
 	avatar: string;
 	mode: AppMode;
 	provider?: { id: string; apiKey?: string; baseUrl?: string };
-} | { name: string; backup: string; member?: number } | { name: string; save: SaveFile | LegacySaveFile };
+} | { name: string; backup: string; member?: number } | {
+	name: string;
+	// Recovery uses this module before a live database is bound. The file
+	// picker supplies the importer so recovery never initializes chat stores.
+	importInto(destination: UtsuwaDatabase): Promise<unknown>;
+};
 
 export async function discardProfile(id: string) {
 	if (id === ORIGINAL) throw new Error('Protected original save');
@@ -43,9 +47,8 @@ export async function stageProfile(draft: NewProfile): Promise<Profile> {
 		if ('backup' in draft) {
 			await restoreBackup(draft.backup, destination, id, draft.member);
 			await pauseRestoredActions(destination, id);
-		} else if ('save' in draft) {
-			const { importSave } = await import('$lib/db/export');
-			await importSave(draft.save, 'replace', destination);
+		} else if ('importInto' in draft) {
+			await draft.importInto(destination);
 		} else {
 			const state = createDefaultCharacterState();
 			state.name = profile.name;

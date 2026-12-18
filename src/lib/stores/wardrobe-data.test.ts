@@ -14,6 +14,7 @@ const beach: Look = {
 
 test('a look is private until it is enabled, even if worn manually', () => {
 	assert.equal(promptForLooks([beach], 'beach', 0), undefined);
+	assert.equal(promptForLooks([{ ...jersey, deleting: true }], 'jersey', 0), undefined);
 	const prompt = promptForLooks([jersey, beach], 'beach', 0);
 	assert.match(buildAppearanceLayer(prompt), /Soccer kit/);
 	assert.doesNotMatch(JSON.stringify(prompt), /beach|Summer|Sun hat|Relaxed|Energetic/);
@@ -43,6 +44,8 @@ test('invalid wardrobe data is never silently replaced with defaults', () => {
 		assert.throws(() => readWardrobe({ ...emptyWardrobe(), looks: [{ ...jersey, id }] }));
 	}
 	assert.throws(() => readWardrobe({ ...emptyWardrobe(), looks: [jersey, jersey] }));
+	assert.throws(() => readWardrobe({ ...emptyWardrobe(), looks: [{ ...jersey, opfs: 'yes' }] }));
+	assert.throws(() => readWardrobe({ ...emptyWardrobe(), looks: [{ ...jersey, deleting: 1 }] }));
 	assert.throws(() => readWardrobe({ ...emptyWardrobe(), version: 2 }));
 });
 

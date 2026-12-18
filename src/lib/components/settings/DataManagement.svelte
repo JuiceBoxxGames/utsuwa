@@ -94,7 +94,9 @@
 				const mode = importMode;
 				if (mode === 'new') {
 					const name = availableName(importPreview.characterName, profileManager.profiles);
-					await profileManager.create({ name, save: saveFile });
+					await profileManager.create({
+						name, importInto: destination => importSave(saveFile, 'replace', destination)
+					});
 				} else if (confirmName === active) {
 					await profileManager.changeData(async () => { await importSave(saveFile, mode); }, mode);
 				}

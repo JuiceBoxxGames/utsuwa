@@ -1,4 +1,5 @@
 import Dexie from 'dexie';
+import { makeBackup, convertLegacy } from './backup';
 import { CURRENT_SCHEMA } from '../db/schema';
 import { CONVERTED_DB, DIRECTORY_DB, DIRECTORY_SIGNAL, PROFILE_PREFIX, storageFor } from '../db/storage-inventory';
 import { availableName, confirmedCatalog, isProfileId, ORIGINAL, parseCatalog, type Catalog, type Profile } from './catalog';
@@ -117,7 +118,6 @@ function validateSettings(id: string) {
 // Keep the released v1 database untouched. Publish all its personas together
 // only after the independently stored rows match the encrypted snapshot.
 async function convertOriginal(source: Dexie) {
-	const { makeBackup, convertLegacy } = await import('./backup');
 	let plan = await conversions.get('converting');
 	if (!plan) {
 		if (await Dexie.exists(CONVERTED_DB)) throw new Error('Existing conversion without a directory');

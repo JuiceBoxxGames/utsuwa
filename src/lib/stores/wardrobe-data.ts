@@ -9,6 +9,8 @@ export interface Look extends LookDetails {
 	id: string;
 	baseId: string;
 	heightWarning?: boolean;
+	opfs?: boolean;
+	deleting?: true;
 }
 
 export interface Wardrobe {
@@ -32,6 +34,8 @@ export function readWardrobe(raw: unknown): Wardrobe {
 	for (const look of data.looks) {
 		if (!isLookId(look?.id) || ids.has(look.id) || typeof look.baseId !== 'string' || !look.baseId ||
 			typeof look.enabled !== 'boolean' || typeof look.name !== 'string' || !look.name.trim() ||
+			(look.opfs !== undefined && typeof look.opfs !== 'boolean') ||
+			(look.deleting !== undefined && look.deleting !== true) ||
 			look.name.length > 64 || typeof look.description !== 'string' || look.description.length > 240 ||
 			typeof look.toneHint !== 'string' || look.toneHint.length > 100) {
 			throw new Error('Invalid look');
@@ -51,7 +55,7 @@ export interface LookPrompt {
 // Pass only consented text to the prompt builder. A manually selected private
 // look contributes neither its ID nor its description or tone.
 export function promptForLooks(looks: Look[], active: string, remaining: number): LookPrompt | undefined {
-	const enabled = looks.filter(look => look.enabled);
+	const enabled = looks.filter(look => look.enabled && !look.deleting);
 	if (!enabled.length) return;
 	const worn = enabled.find(look => look.id === active);
 	return {

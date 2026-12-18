@@ -70,7 +70,11 @@ test('private looks stay local, follow the base avatar, and restart on the base 
 	await waitForHydration(page, false);
 	expect(await status(page)).toMatchObject({ id, base, active: 'base', remaining: 0 });
 	await page.getByRole('button', { name: /Wardrobe Tsuki/ }).click();
-	await expect(page.locator('.look img')).toHaveCount(1);
+	for (const name of ['Base look', 'Rainy day']) {
+		const preview = page.locator('.look').filter({ hasText: name }).locator('img');
+		await expect(preview).toBeVisible();
+		await expect.poll(() => preview.evaluate(img => (img as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+	}
 	await page.getByRole('button', { name: 'Edit Rainy day' }).click();
 	await page.getByLabel('Look name').fill('Gameday');
 	await page.getByRole('switch').click();
@@ -284,4 +288,115 @@ test('a chat reply can wear an enabled look without sending private descriptions
 			'blob:', 'base64,', 'model/vrm', 'Vita.vrm']) expect(request).not.toContain(secret);
 	}
 	expect(requests).toHaveLength(2);
+});
+
+test('an interrupted look deletion stays private and retryable across restarts', async ({ page }) => {
+	await page.addInitScript(() => {
+		if (navigator.storage) Object.defineProperty(navigator.storage, 'getDirectory', { value: undefined });
+	});
+	await settings(page);
+	await add(page, true);
+	const { id } = await status(page);
+	await turn(page, id);
+	expect((await status(page)).active).toBe(id);
+	await page.evaluate(() => {
+		const remove = IDBObjectStore.prototype.delete;
+		IDBObjectStore.prototype.delete = function (key) {
+			if (String(key).startsWith('look-blob-')) throw new DOMException('Disk busy', 'UnknownError');
+			return remove.call(this, key);
+		};
+	});
+	await page.getByRole('button', { name: 'Edit Rainy day' }).click();
+	await page.getByRole('button', { name: 'Delete look' }).click();
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByRole('dialog').getByRole('alert')).toBeVisible();
+	const remaining = () => page.evaluate(async id => {
+		const storage = '/src/lib/services/storage/looks.ts';
+		const inventory = '/src/lib/db/storage-inventory.ts';
+		const { lookFiles, blobKey, previewKey } = await import(/* @vite-ignore */ storage);
+		const files = lookFiles((await import(/* @vite-ignore */ inventory)).STORAGE_INVENTORY);
+		const keys = await files.assets.keys();
+		return { file: keys.includes(blobKey(id)), preview: keys.includes(previewKey(id)) };
+	}, id);
+	expect((await remaining()).file).toBe(true);
+	await page.reload();
+	await waitForHydration(page, false);
+	expect(await status(page)).toMatchObject({ id, count: 1, active: 'base', prompt: undefined });
+	await page.getByRole('button', { name: /Wardrobe Tsuki/ }).click();
+	await page.getByRole('button', { name: 'Delete Rainy day?' }).click();
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	expect((await status(page)).count).toBe(0);
+	expect(await remaining()).toEqual({ file: false, preview: false });
+});
+
+test('web tabs share wardrobe consent changes and keep their own outfits', async ({ page }) => {
+	await settings(page);
+	await add(page, true);
+	const second = await page.context().newPage();
+	await settings(second);
+	const { id } = await status(page);
+	expect((await status(second)).prompt.choices).toHaveLength(1);
+	await page.getByRole('button', { name: 'Wear Rainy day' }).click();
+	await expect.poll(async () => (await status(page)).active).toBe(id);
+	await page.getByRole('button', { name: 'Edit Rainy day' }).click();
+	await page.getByRole('switch').click();
+	await page.getByRole('button', { name: 'Save look' }).click();
+	await expect.poll(async () => (await status(second)).prompt).toBeUndefined();
+	expect((await status(second)).active).toBe('base');
+	expect((await status(page)).active).toBe(id);
+});
+
+test('backups omit a pending look deletion and retry removes the source file', async ({ page, browserName }) => {
+	test.setTimeout(90000);
+	await install(page);
+	await add(page, true);
+	const { id } = await status(page);
+	const opfs = await page.evaluate(async () => {
+		const path = '/src/lib/stores/wardrobe.svelte.ts';
+		const { wardrobeStore: store } = await import(/* @vite-ignore */ path);
+		if (store.group[0].opfs) {
+			const remove = FileSystemDirectoryHandle.prototype.removeEntry;
+			FileSystemDirectoryHandle.prototype.removeEntry = async function (key, options) {
+				if (key.endsWith('.vrm')) throw new DOMException('Denied', 'NotAllowedError');
+				return remove.call(this, key, options);
+			};
+			return true;
+		}
+		const remove = IDBObjectStore.prototype.delete;
+		IDBObjectStore.prototype.delete = function (key) {
+			if (String(key).startsWith('look-blob-')) throw new DOMException('Busy', 'UnknownError');
+			return remove.call(this, key);
+		};
+		return false;
+	});
+	if (browserName === 'chromium') expect(opfs).toBe(true);
+	await page.getByRole('button', { name: 'Edit Rainy day' }).click();
+	await page.getByRole('button', { name: 'Delete look' }).click();
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByRole('dialog').getByRole('alert')).toContainText('Deletion is incomplete');
+	expect((await status(page)).prompt).toBeUndefined();
+	const stored = () => page.evaluate(async id => {
+		const storage = '/src/lib/services/storage/looks.ts';
+		const inventory = '/src/lib/db/storage-inventory.ts';
+		const { lookFiles, previewKey } = await import(/* @vite-ignore */ storage);
+		const files = lookFiles((await import(/* @vite-ignore */ inventory)).STORAGE_INVENTORY);
+		return { file: !!(await files.read(id)), preview: !!(await files.assets.getItem(previewKey(id))) };
+	}, id);
+	expect((await stored()).file).toBe(true);
+	await page.goto('/app/settings/data');
+	await page.getByRole('button', { name: 'Back up Tsuki', exact: true }).click();
+	await page.getByRole('button', { name: 'Restore as new companion' }).click({ timeout: 20000 });
+	await expect(page.getByRole('button', { name: 'Back up Tsuki copy' })).toBeVisible({ timeout: 30000 });
+	expect((await status(page)).count).toBe(0);
+	expect(await stored()).toEqual({ file: false, preview: false });
+	await page.goto('/app/settings/persona');
+	await page.getByRole('button', { name: 'Switch to Tsuki', exact: true }).click();
+	await ready(page, 'Tsuki');
+	await page.getByRole('button', { name: /Wardrobe / }).click();
+	await page.getByRole('button', { name: 'Delete Rainy day?' }).click();
+	await page.getByRole('button', { name: 'Delete', exact: true }).click();
+	await expect(page.getByRole('dialog')).toHaveCount(0);
+	expect((await status(page)).count).toBe(0);
+	expect(await stored()).toEqual({ file: false, preview: false });
 });

@@ -35,9 +35,12 @@ function unavailable(error: unknown) {
 export async function clearLookFiles(names: Inventory) {
 	try {
 		const root = await getRoot();
+		if (!root && (await lookFiles(names).metadata()).looks.some(look => look.opfs)) {
+			throw new Error('Wardrobe file storage unavailable');
+		}
 		await root?.removeEntry(names.lookDirectory, { recursive: true });
 	} catch (error) {
-		if (!unavailable(error)) throw error;
+		if (!(error instanceof DOMException && error.name === 'NotFoundError')) throw error;
 	}
 }
 
@@ -57,12 +60,15 @@ export function lookFiles(names: Inventory) {
 		return null;
 	}
 
-	async function remove(id: string) {
+	async function remove(id: string, opfs = false) {
 		const path = filename(id);
 		try {
-			await (await directory(names))?.removeEntry(path);
+			const dir = await directory(names);
+			if (!dir && opfs) throw new Error('Wardrobe file storage unavailable');
+			await dir?.removeEntry(path);
 		} catch (error) {
-			if (!unavailable(error)) throw error;
+			const missing = error instanceof DOMException && error.name === 'NotFoundError';
+			if (!missing && (opfs || !unavailable(error))) throw error;
 		}
 		await Promise.all([assets.removeItem(blobKey(id)), assets.removeItem(previewKey(id))]);
 	}
@@ -94,6 +100,7 @@ export function lookFiles(names: Inventory) {
 			if (!written) await assets.setItem(blobKey(id), file);
 			if (preview) await assets.setItem(previewKey(id), preview);
 			if ((await read(id))?.size !== file.size) throw new Error('Incomplete look');
+			return written;
 		} catch (error) {
 			await remove(id).catch(() => {});
 			throw error;

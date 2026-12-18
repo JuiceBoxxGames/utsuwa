@@ -1,7 +1,7 @@
 import localforage from 'localforage';
 import Dexie from 'dexie';
 import { legacyCharacter, legacyPersonas, owner, type LegacyPersona } from './legacy';
-import { blobKey, lookFiles } from '$lib/services/storage/looks';
+import { blobKey, lookFiles, previewKey, wardrobeKey } from '$lib/services/storage/looks';
 import type { UtsuwaDatabase } from '$lib/db';
 import { CONVERTED_DB, listProfileTargets, storageFor, type Inventory } from '$lib/db/storage-inventory';
 import { backupIO, type BackupIO } from './backup-io';
@@ -133,10 +133,18 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 				if (rows.length < 256) break;
 			}
 		}
+		const files = lookFiles(source);
+		const wardrobe = await files.metadata();
+		const removed = new Set(wardrobe.looks.filter(look => look.deleting)
+			.flatMap(look => [blobKey(look.id), previewKey(look.id)]));
+		// Recovery always restores the model into IndexedDB. Never recreate a
+		// look the user already deleted, even if file cleanup is still pending.
+		wardrobe.looks = wardrobe.looks.filter(look => !look.deleting).map(look => ({ ...look, opfs: false }));
 		for (const store of Object.keys(source.localforage) as AssetStore[]) {
 			const assets = localforage.createInstance(source.localforage[store]);
 			for (const key of await assets.keys()) {
-				const value = await assets.getItem(key);
+				if (store === 'vrm' && removed.has(key)) continue;
+				const value = store === 'vrm' && key === wardrobeKey ? wardrobe : await assets.getItem(key);
 				if (value === null) throw new Error('Asset disappeared during backup');
 				const mime = value instanceof Blob ? value.type : undefined;
 				entries.push({ kind: 'asset', store, key, mime, range: await write(value) });
@@ -144,9 +152,8 @@ export async function makeBackup(db: Dexie, profile: Profile): Promise<Snapshot>
 		}
 		// File-system looks restore to the same fallback the app uses on
 		// devices without writable OPFS handles.
-		const files = lookFiles(source);
 		const backedUp = new Set(entries.flatMap(e => e.kind === 'asset' && e.store === 'vrm' ? [e.key] : []));
-		for (const look of (await files.metadata()).looks) {
+		for (const look of wardrobe.looks) {
 			const key = blobKey(look.id);
 			if (backedUp.has(key)) continue;
 			const file = await files.read(look.id);

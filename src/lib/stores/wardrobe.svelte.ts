@@ -7,7 +7,7 @@ import { chatHintStore } from './chat-hint.svelte';
 import { vrmGalleryStore } from './vrm-gallery.svelte';
 import { photomodeStore } from './photomode.svelte';
 import {
-	canChooseLook, emptyWardrobe, promptForLooks, readWardrobe,
+	canChooseLook, promptForLooks, readWardrobe,
 	type Look, type LookDetails, type Wardrobe
 } from './wardrobe-data';
 
@@ -19,7 +19,7 @@ type Signal = { type: 'hello' | 'reload' } |
 function createWardrobe() {
 	const names = STORAGE_INVENTORY;
 	const files = lookFiles(names);
-	const bus = profilesEnabled && typeof BroadcastChannel !== 'undefined'
+	const bus = browser && typeof BroadcastChannel !== 'undefined'
 		? new BroadcastChannel(names.broadcast.wardrobe) : null;
 	const publish = (message: Signal) => bus?.postMessage(message);
 	let saved = $state.raw<DisplayLook[]>([]);
@@ -49,6 +49,7 @@ function createWardrobe() {
 		try {
 			const data = await files.metadata();
 			const entries = await Promise.all(data.looks.map(async look => {
+				if (look.deleting) return { ...look, missing: true };
 				const preview = await files.assets.getItem<string>(previewKey(look.id));
 				const missing = !(await files.read(look.id))?.size;
 				return { ...look, preview: preview?.startsWith('data:image/') ? preview : undefined, missing };
@@ -65,7 +66,7 @@ function createWardrobe() {
 	}
 
 	function announce() {
-		if (base) publish({ type: 'wear', base, id: active, remaining });
+		if (profilesEnabled && base) publish({ type: 'wear', base, id: active, remaining });
 	}
 
 	// Only the ID and cooldown travel between windows. Each window reads
@@ -99,6 +100,8 @@ function createWardrobe() {
 			bus.onmessage = ({ data }: MessageEvent<Signal>) => {
 				receiving = receiving.then(async () => {
 					if (profileSession.paused) return;
+					// Web tabs share consent edits but choose their own outfits.
+					if (!profilesEnabled && data.type !== 'reload') return;
 					if (data.type === 'hello') {
 						if (worn || remaining) announce();
 					} else if (data.type === 'reload') await refresh();
@@ -108,7 +111,7 @@ function createWardrobe() {
 					}
 				}).catch(() => chatHintStore.showHint(m.app_look_unavailable()));
 			};
-			void ready.then(() => publish({ type: 'hello' }));
+			if (profilesEnabled) void ready.then(() => publish({ type: 'hello' }));
 		}
 		import.meta.hot?.dispose(() => { unsubscribe(); bus?.close(); clear(); });
 	}
@@ -132,9 +135,9 @@ function createWardrobe() {
 		const { inspectVrm } = await import('$lib/utils/vrm-import');
 		const { preview, heightWarning } = await inspectVrm(file, model.url);
 		const id = 'look-' + crypto.randomUUID();
-		await files.save(id, file.slice(0, file.size, 'model/vrm'), preview);
+		const opfs = await files.save(id, file.slice(0, file.size, 'model/vrm'), preview);
 		try {
-			await update(data => data.looks.push({ ...details, id, baseId, heightWarning }));
+			await update(data => data.looks.push({ ...details, id, baseId, heightWarning, opfs }));
 		} catch (error) {
 			await files.remove(id).catch(() => {});
 			throw error;
@@ -145,19 +148,31 @@ function createWardrobe() {
 	async function edit(id: string, details: LookDetails) {
 		await update(data => {
 			const look = data.looks.find(entry => entry.id === id && entry.baseId === base);
-			if (!look) throw new Error(m.app_look_unavailable());
+			if (!look || look.deleting) throw new Error(m.app_look_unavailable());
 			const { name, description, toneHint, enabled } = details;
 			Object.assign(look, { name, description, toneHint, enabled });
 		});
 	}
 
 	async function remove(id: string) {
+		// OPFS and IndexedDB cannot commit together. Revoke consent first
+		// and retain a retryable entry until both the VRM and preview are gone.
+		let opfs = false;
 		await update(data => {
-			const index = data.looks.findIndex(entry => entry.id === id && entry.baseId === base);
-			if (index === -1) throw new Error(m.app_look_unavailable());
-			data.looks.splice(index, 1);
+			const look = data.looks.find(entry => entry.id === id && entry.baseId === base);
+			if (!look) throw new Error(m.app_look_unavailable());
+			opfs = !!look.opfs;
+			look.enabled = false;
+			look.deleting = true;
 		});
-		await files.remove(id);
+		try {
+			await files.remove(id, opfs);
+			await update(data => {
+				data.looks = data.looks.filter(look => look.id !== id || !look.deleting);
+			});
+		} catch (error) {
+			throw new Error(m.app_profile_remove_failed(), { cause: error });
+		}
 	}
 
 	async function onTurn(id?: string) {

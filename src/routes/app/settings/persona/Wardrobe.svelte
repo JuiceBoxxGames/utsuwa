@@ -30,7 +30,7 @@
 	function show(event: MouseEvent, look?: Look) {
 		trigger = event.currentTarget as HTMLElement;
 		editing = look;
-		removing = false;
+		removing = !!look?.deleting;
 		error = '';
 		file = undefined;
 		name = look?.name ?? '';
@@ -47,7 +47,7 @@
 		try {
 			await work();
 		} catch (e) {
-			const messages: string[] = [m.app_look_invalid(), m.app_look_bones(), m.app_look_face(), m.app_look_external(), m.app_look_unavailable()];
+			const messages: string[] = [m.app_look_invalid(), m.app_look_bones(), m.app_look_face(), m.app_look_external(), m.app_look_unavailable(), m.app_profile_remove_failed()];
 			error = isQuotaError(e) ? STORAGE_FULL_MESSAGE
 				: e instanceof Error && messages.includes(e.message) ? e.message : m.app_look_save_failed();
 		} finally {
@@ -83,19 +83,24 @@
 			<bdi class="setting-label">{label}</bdi>
 			{#if look}
 				{#if look.description}<bdi class="setting-desc">{look.description}</bdi>{/if}
-				<span class="setting-desc">{look.missing ? m.app_look_missing() : look.enabled ? m.app_look_enabled() : m.app_look_private()}</span>
+				<span class="setting-desc">{look.deleting ? m.app_profile_remove_failed() : look.missing ? m.app_look_missing() : look.enabled ? m.app_look_enabled() : m.app_look_private()}</span>
 				{#if look.heightWarning}<span class="setting-desc">{m.app_look_height()}</span>{/if}
 			{/if}
 		</div>
 		<div class="actions">
-			<Button size="sm" variant={worn ? 'ghost' : 'secondary'} aria-label={m.app_look_select({ name: label })}
-				aria-pressed={worn} disabled={worn || pending || look?.missing} onclick={() => run(() => wardrobe.wear(id))}>
-				{#if worn}<Icon name="check" size={14} />{m.app_look_worn()}{:else}{m.app_look_wear()}{/if}
-			</Button>
-			{#if look}
-				<Button class="btn-icon" variant="ghost" aria-label={m.app_look_edit({ name: label })} onclick={(event: MouseEvent) => show(event, look)}>
-					<Icon name="pencil" size={15} />
+			{#if look?.deleting}
+				<Button size="sm" variant="secondary" aria-label={m.app_profile_delete_title({ name: label })}
+					disabled={pending} onclick={(event: MouseEvent) => show(event, look)}>{m.app_set_delete()}</Button>
+			{:else}
+				<Button size="sm" variant={worn ? 'ghost' : 'secondary'} aria-label={m.app_look_select({ name: label })}
+					aria-pressed={worn} disabled={worn || pending || look?.missing} onclick={() => run(() => wardrobe.wear(id))}>
+					{#if worn}<Icon name="check" size={14} />{m.app_look_worn()}{:else}{m.app_look_wear()}{/if}
 				</Button>
+				{#if look}
+					<Button class="btn-icon" variant="ghost" aria-label={m.app_look_edit({ name: label })} onclick={(event: MouseEvent) => show(event, look)}>
+						<Icon name="pencil" size={15} />
+					</Button>
+				{/if}
 			{/if}
 		</div>
 	</div>

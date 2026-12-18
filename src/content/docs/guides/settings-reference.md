@@ -43,7 +43,7 @@ Choose a base avatar, then **Add look**. Use a complete, self-contained VRM 0.x 
 - **Wear** switches looks without changing your companion's identity, relationship or memories. **Base look** restores the original appearance. A restart or a change of base avatar also brings back the base look.
 - **Let my companion choose this look** starts off. Turn it on to include the name and description in the prompt for your AI provider. The optional tone hint applies only while that look is on. The model file stays on this device.
 - **Turns between changes** sets how many replies your companion waits after a change. The default is 3. Choose 0 to remove the wait or up to 99 for a longer pause. You can always switch by hand.
-- **Edit** changes the details or deletes that look and its file. Each base avatar has its own list.
+- **Edit** changes the details or deletes that look and its file. Each base avatar has its own list. If file removal fails, the look stays out of prompts and new backups. Choose **Delete** again to finish removing the files.
 
 **Personality**
 
