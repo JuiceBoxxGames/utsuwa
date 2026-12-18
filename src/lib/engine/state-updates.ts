@@ -355,6 +355,7 @@ export function mergeUpdates(
 		merged.triggeredEvent = llmSuggestion.triggeredEvent;
 	}
 
+	if (llmSuggestion.look) merged.look = llmSuggestion.look;
 	if (llmSuggestion.action) {
 		merged.action = llmSuggestion.action;
 	}

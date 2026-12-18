@@ -46,13 +46,23 @@ export async function generateVrmThumbnail(url: string): Promise<string | null> 
 		return plugin;
 	});
 
-	let renderer: WebGLRenderer | undefined;
 	let vrm: VRM | undefined;
 	try {
 		const gltf = await loader.loadAsync(url);
 		vrm = gltf.userData.vrm;
-		if (!vrm) return null;
+		return vrm ? thumbnailForVrm(vrm) : null;
+	} catch (error) {
+		console.warn('Could not load avatar thumbnail:', error);
+		return null;
+	} finally {
+		if (vrm) VRMUtils.deepDispose(vrm.scene);
+	}
+}
 
+// The fallback changes the pose, so pass a disposable model only.
+export function thumbnailForVrm(vrm: VRM): string | null {
+	let renderer: WebGLRenderer | undefined;
+	try {
 		const image = embeddedThumbnail(vrm);
 		if (image) {
 			try {
@@ -93,7 +103,6 @@ export async function generateVrmThumbnail(url: string): Promise<string | null> 
 		return null;
 	} finally {
 		if (renderer) disposeRenderer(renderer);
-		if (vrm) VRMUtils.deepDispose(vrm.scene);
 	}
 }
 

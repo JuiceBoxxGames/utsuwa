@@ -6,6 +6,7 @@
 	import { WebGLRenderer, SRGBColorSpace, NoToneMapping } from 'three';
 	import { onMount } from 'svelte';
 	import Scene from './Scene.svelte';
+	import { vrmStore } from '$lib/stores/vrm.svelte';
 	import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 	import { arStore } from '$lib/stores/ar.svelte';
 	import { preGenerateThumbnails } from '$lib/utils/vrm-thumbnail';
@@ -79,7 +80,7 @@
 	});
 </script>
 
-<div class="vrm-scene">
+<div class="vrm-scene" class:swapping={vrmStore.swapping}>
 	{#if mounted && !webglError}
 		<Canvas {createRenderer} toneMapping={NoToneMapping}>
 			<!-- Session management only: XR renders children solely while presenting,
@@ -104,6 +105,11 @@
 	.vrm-scene {
 		width: 100%;
 		height: 100%;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.vrm-scene { transition: opacity 170ms ease-in-out; }
+		.vrm-scene.swapping { opacity: 0; }
 	}
 
 	.vrm-scene-fallback {

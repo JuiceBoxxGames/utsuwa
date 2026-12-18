@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { clearLookFiles } from '$lib/services/storage/looks';
 	import { profilesEnabled } from '$lib/profiles/runtime';
 	import { rangeProgress } from '$lib/utils/range-progress';
 	import Select from '$lib/components/ui/Select.svelte';
@@ -213,6 +214,7 @@
 		clearingStorage = true;
 		try {
 			const vrmStorage = localforage.createInstance({ ...STORAGE_INVENTORY.localforage.vrm });
+			await clearLookFiles(STORAGE_INVENTORY);
 			await vrmStorage.clear();
 			// Reload to reset state
 			window.location.reload();

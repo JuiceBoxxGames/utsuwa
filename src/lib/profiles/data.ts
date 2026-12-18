@@ -1,5 +1,6 @@
 import Dexie from 'dexie';
 import localforage from 'localforage';
+import { clearLookFiles } from '$lib/services/storage/looks';
 import { UtsuwaDatabase } from '$lib/db';
 import type { SaveFile, LegacySaveFile } from '$lib/db/export';
 import { listProfileTargets, storageFor } from '$lib/db/storage-inventory';
@@ -22,6 +23,7 @@ export async function discardProfile(id: string) {
 	const targets = listProfileTargets(storage, Object.keys(localStorage));
 	for (const key of targets.localStorage) localStorage.removeItem(key);
 	sessionStorage.removeItem(storage.sessionDraft);
+	await clearLookFiles(storage);
 	await Dexie.delete(storage.indexedDb);
 	for (const asset of targets.localforage) {
 		await localforage.dropInstance({ name: asset.name });
@@ -44,6 +46,9 @@ export async function stageProfile(draft: NewProfile): Promise<Profile> {
 		} else {
 			const state = createDefaultCharacterState();
 			state.name = profile.name;
+			// The existing default prompt names Utsuwa literally. Newly created
+			// companions follow the editable character name, including later edits.
+			state.systemPrompt = state.systemPrompt.replace('named Utsuwa', 'named {{char}}');
 			state.appMode = draft.mode;
 			if (draft.mode === 'companion') state.relationshipStage = 'companion';
 			state.lastInteraction = new Date();

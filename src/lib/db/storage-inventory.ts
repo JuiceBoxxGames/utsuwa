@@ -23,6 +23,7 @@ export function storageFor(id: string, activation = '') {
 	const channel = (name: string) => prefix + name + (activation ? '.' + activation : '');
 	return {
 		indexedDb: prefix + 'utsuwa-db',
+		lookDirectory: prefix + 'utsuwa-looks-v1',
 		localforage: {
 			vrm: { name: prefix + 'utsuwa-vrm', storeName: 'models' },
 			keepsakes: { name: prefix + 'utsuwa-keepsakes', storeName: 'images' },
@@ -35,7 +36,6 @@ export function storageFor(id: string, activation = '') {
 			mcp: prefix + 'utsuwa-mcp-v1',
 			display: prefix + 'utsuwa-display',
 			animations: prefix + 'utsuwa-animations',
-			looks: prefix + 'utsuwa-looks-v1',
 			imagePrivacyAck: prefix + 'utsuwa-image-privacy-ack',
 			imageSearchTool: prefix + 'utsuwa-image-search-tool-v1',
 			legacyPersonaCards: prefix + 'utsuwa-persona-cards',

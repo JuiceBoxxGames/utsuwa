@@ -3,6 +3,7 @@ import { db } from '$lib/db';
 import { STORAGE_INVENTORY, listProfileTargets, storageFor } from '$lib/db/storage-inventory';
 import { createDefaultCharacterState } from '$lib/engine/character-defaults';
 import localforage from 'localforage';
+import { clearLookFiles } from '$lib/services/storage/looks';
 import { characterStore } from '$lib/stores/character.svelte';
 import { chatDraftStore } from '$lib/stores/chat-draft.svelte';
 import { chatStore } from '$lib/stores/chat.svelte';
@@ -186,6 +187,7 @@ async function reset() {
 			await Promise.all(db.tables.map(table => table.clear()));
 			await db.characterStates.add(createDefaultCharacterState());
 		});
+		await clearLookFiles(STORAGE_INVENTORY);
 		for (const store of targets.localforage) await localforage.createInstance(store).clear();
 		for (const key of targets.localStorage) localStorage.removeItem(key);
 	});

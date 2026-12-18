@@ -32,7 +32,9 @@
 		snapshotSpringBase,
 		type SpringBase
 	} from '$lib/services/avatar/vrm-setup';
-	import { untrack } from 'svelte';
+	import { onDestroy, untrack } from 'svelte';
+	import { wardrobeStore } from '$lib/stores/wardrobe.svelte';
+	import { m } from '$lib/paraglide/messages';
 	import * as THREE from 'three';
 
 	interface Props {
@@ -308,117 +310,115 @@
 			});
 	});
 
-	// Load VRM when URL changes
+	let shown: { url: string; base: string | null; look: string } | undefined;
+
+	function disposeModel() {
+		if (animator?.emotePlaying) vrmStore.setCurrentAnimation(null);
+		animator?.dispose();
+		animator = null;
+		idleReady = false;
+		if (vrm) VRMUtils.deepDispose(vrm.scene);
+		vrmStore.setVrm(null);
+		vrm = null;
+		group = null;
+		springBase = [];
+		body.clearTaps();
+		reactionFace = null;
+		heldExpression = null;
+		face = { ...face, mood: null, flash: null };
+		emoteFace = null;
+	}
+
+	onDestroy(disposeModel);
+
+	// Keep the last working rig on screen until its replacement is ready.
+	// Cleanup cancels only this request, including a fade interrupted by a
+	// second selection. The visible model belongs to the component.
 	$effect(() => {
-		if (!url) return;
-		// Browser tests skip the avatar unless they assert on it. Dev server only.
+		const source = url;
+		if (!source || source === shown?.url) return;
 		if (import.meta.env.DEV && (globalThis as { __utsuwaE2eNoAvatar?: boolean }).__utsuwaE2eNoAvatar) return;
-
-		// Capture the model this load belongs to, so a fast switch can't save this
-		// render under a different model's id.
-		const loadModelId = vrmGalleryStore.activeModelId;
-
-		// Invalidate this load if the URL changes or the component unmounts
-		// before the loader finishes, so a slow load can't clobber a newer one
+		const base = untrack(() => vrmGalleryStore.activeModelId);
+		const look = untrack(() => wardrobeStore.active);
 		let cancelled = false;
-
-		vrmStore.setLoading(true);
+		let thumbnailTimer: ReturnType<typeof setTimeout> | undefined;
+		if (!shown) vrmStore.setLoading(true);
 		vrmStore.setError(null);
 
 		const loader = new GLTFLoader();
 		loader.crossOrigin = 'anonymous';
-		loader.register((parser) => {
+		loader.register(parser => {
 			const plugin = new VRMLoaderPlugin(parser);
-			// Enable thumbnail loading for VRM 1.0 models
-			if (plugin.metaPlugin) {
-				plugin.metaPlugin.needThumbnailImage = true;
-			}
+			plugin.metaPlugin.needThumbnailImage = true;
 			return plugin;
 		});
 
-		loader.load(
-			url,
-			(gltf) => {
-				const loadedVrm = gltf.userData.vrm as VRM;
-
-				if (cancelled) {
-					VRMUtils.deepDispose(loadedVrm.scene);
-					return;
-				}
-
-				// Optimize VRM
-				VRMUtils.removeUnnecessaryVertices(loadedVrm.scene);
-
-				// Skip frustum culling so animated meshes never pop out at the edges
-				loadedVrm.scene.traverse((obj) => {
-					obj.frustumCulled = false;
-				});
-
-				normalizeModel(loadedVrm);
-				setIdlePose(loadedVrm);
-
-				// Capture this rig's authored spring values before `vrm` flips the
-				// physics-intensity effect, so it applies over fresh bases.
-				springBase = snapshotSpringBase(loadedVrm);
-
-				vrm = loadedVrm;
-				group = loadedVrm.scene;
-				animator = createAnimator(loadedVrm);
-				vrmStore.setVrm(loadedVrm);
-				vrmStore.setLoading(false);
-
-				// Start the looping idle and pre-load the talking clip
-				animator.start(vrmStore.talkingAnimationUrl);
-
-				const thumbnailImage = embeddedThumbnail(loadedVrm);
-				if (thumbnailImage) {
-					try {
-						const thumbnailDataUrl = imageToDataUrl(thumbnailImage);
-						if (thumbnailDataUrl) vrmGalleryStore.setModelPreview(loadModelId, thumbnailDataUrl);
-					} catch (e) {
-						console.error('Failed to extract thumbnail:', e);
-						setTimeout(() => {
-							if (!cancelled) generateThumbnail(loadModelId);
-						}, 500);
-					}
-				} else {
-					// No embedded thumbnail - generate one from the 3D render
-					setTimeout(() => {
-						if (!cancelled) generateThumbnail(loadModelId);
-					}, 500);
-				}
-			},
-			() => {},
-			(error) => {
+		async function load() {
+			const gltf = await loader.loadAsync(source);
+			const candidate = gltf.userData.vrm as VRM | undefined;
+			let installed = false;
+			try {
 				if (cancelled) return;
-				console.error('Error loading VRM:', error);
-				vrmStore.setError('Failed to load VRM model');
+				if (!candidate?.humanoid) throw new Error('Missing VRM');
+				VRMUtils.removeUnnecessaryVertices(candidate.scene);
+				candidate.scene.traverse(obj => { obj.frustumCulled = false; });
+				normalizeModel(candidate);
+				setIdlePose(candidate);
+				const springs = snapshotSpringBase(candidate);
+				if (shown && !document.hidden && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+					vrmStore.setSwapping(true);
+					await new Promise(resolve => setTimeout(resolve, 170));
+					if (cancelled) return;
+				}
+
+				const next = createAnimator(candidate);
+				if (shown) disposeModel();
+				installed = true;
+				shown = { url: source, base, look };
+				springBase = springs;
+				vrm = candidate;
+				group = candidate.scene;
+				animator = next;
+				vrmStore.setVrm(candidate);
+				vrmStore.setLoading(false);
+				next.start(vrmStore.talkingAnimationUrl);
+				if (shouldThink && animationLibraryStore.thinkingUrl) next.startThinking(animationLibraryStore.thinkingUrl);
+				if (photomodeStore.active) {
+					next.enterPhoto();
+					next.selectPose(photomodeStore.selectedPoseId);
+				}
+				vrmStore.setSwapping(false);
+
+				// A look never writes its thumbnail over the base portrait.
+				if (look !== 'base' || !base || vrmGalleryStore.getActiveModel()?.previewUrl) return;
+				try {
+					const image = embeddedThumbnail(candidate);
+					const preview = image && imageToDataUrl(image);
+					if (preview) {
+						void vrmGalleryStore.setModelPreview(base, preview);
+						return;
+					}
+				} catch { /* Fall back to the rendered model. */ }
+				thumbnailTimer = setTimeout(() => generateThumbnail(base), 500);
+			} finally {
+				if (!installed) VRMUtils.deepDispose(gltf.scene);
 			}
-		);
+		}
+
+		void load().catch(() => {
+			if (cancelled) return;
+			vrmStore.setSwapping(false);
+			if (look !== 'base') {
+				wardrobeStore.failed(source, shown?.base === base ? shown.look : undefined);
+			} else {
+				vrmStore.setError(m.app_look_invalid());
+			}
+		});
 
 		return () => {
-			// Cleanup on unmount or URL change
 			cancelled = true;
-			// If an emote was mid-play, its 'finished' handler (bound to the old
-			// mixer) never runs, so clear the request it would have cleared;
-			// otherwise the next model can immediately replay the leftover emote.
-			if (animator?.emotePlaying) vrmStore.setCurrentAnimation(null);
-			animator?.dispose();
-			animator = null;
-			idleReady = false;
-			if (vrm) {
-				// Frees geometries, materials, and textures (manual traverse missed textures)
-				VRMUtils.deepDispose(vrm.scene);
-				vrmStore.setVrm(null);
-				vrm = null;
-				group = null;
-				springBase = [];
-				body.clearTaps();
-				reactionFace = null;
-				heldExpression = null;
-				face = { ...face, mood: null, flash: null };
-				emoteFace = null;
-			}
+			clearTimeout(thumbnailTimer);
+			vrmStore.setSwapping(false);
 		};
 	});
 

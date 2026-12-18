@@ -1,4 +1,5 @@
 import { characterStore } from '$lib/stores/character.svelte';
+import { wardrobeStore } from '$lib/stores/wardrobe.svelte';
 import { vrmStore } from '$lib/stores/vrm.svelte';
 import { parseResponse, validateStateUpdates, extractPotentialFacts } from '$lib/ai/response-parser';
 import { buildExtractionSystemPrompt } from '$lib/ai/prompt-builder';
@@ -98,7 +99,8 @@ export async function processCompanionTurn(input: CompanionTurnInput): Promise<C
 			system: buildExtractionSystemPrompt(
 				llm.hasImages,
 				toPromptActions(animationLibraryStore.enabledForLlm),
-				showImagesEnabled
+				showImagesEnabled,
+				systemEvent ? undefined : wardrobeStore.prompt
 			),
 			user: buildExtractionUser(userMessage, dialogue),
 			maxTokens: 500
@@ -134,6 +136,7 @@ export async function processCompanionTurn(input: CompanionTurnInput): Promise<C
 				trustLLMDeltas: userAnalysis?.nonLatinDominant ?? false
 			});
 	characterStore.applyUpdates(finalUpdates, { countInteraction: !systemEvent });
+	if (!systemEvent) await wardrobeStore.onTurn(finalUpdates.look);
 	if (finalUpdates.action) requestAvatarAction(finalUpdates.action);
 	if (finalUpdates.expression) vrmStore.requestFlash(finalUpdates.expression);
 

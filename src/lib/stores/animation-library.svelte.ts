@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { withProfileWrite } from '$lib/profiles/session';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import localforage from 'localforage';
 import {
@@ -205,9 +206,9 @@ function createAnimationLibraryStore() {
 			return enabledForLlm;
 		},
 		get: (id: string) => entries.find((e) => e.id === id),
-		addFromFile,
+		addFromFile: (file: File) => withProfileWrite(() => addFromFile(file)),
 		update,
-		remove,
+		remove: (id: string) => withProfileWrite(() => remove(id)),
 		ready
 	};
 }

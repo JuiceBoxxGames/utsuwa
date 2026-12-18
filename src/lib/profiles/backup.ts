@@ -1,4 +1,5 @@
 import localforage from 'localforage';
+import { blobKey, lookFiles } from '$lib/services/storage/looks';
 import type { UtsuwaDatabase } from '$lib/db';
 import { listProfileTargets, storageFor, type Inventory } from '$lib/db/storage-inventory';
 import { backupIO, type BackupIO } from './backup-io';
@@ -92,6 +93,17 @@ export async function makeBackup(db: UtsuwaDatabase, profile: Profile): Promise<
 				const mime = value instanceof Blob ? value.type : undefined;
 				entries.push({ kind: 'asset', store, key, mime, range: await write(value) });
 			}
+		}
+		// File-system looks restore to the same fallback the app uses on
+		// devices without writable OPFS handles.
+		const files = lookFiles(source);
+		const backedUp = new Set(entries.flatMap(e => e.kind === 'asset' && e.store === 'vrm' ? [e.key] : []));
+		for (const look of (await files.metadata()).looks) {
+			const key = blobKey(look.id);
+			if (backedUp.has(key)) continue;
+			const file = await files.read(look.id);
+			if (!file) throw new Error('Missing wardrobe file');
+			entries.push({ kind: 'asset', store: 'vrm', key, mime: file.type, range: await write(file) });
 		}
 		const settings = listProfileTargets(source, Object.keys(localStorage)).localStorage
 			.map(key => [key, localStorage.getItem(key)]);

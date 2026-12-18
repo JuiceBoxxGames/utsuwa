@@ -2,6 +2,7 @@ import { db, type DBCharacterState } from '$lib/db';
 import { saveToDownloads } from '$lib/utils/save-to-downloads';
 import { characterStore, STORAGE_CLEARING, STORAGE_CLEARED } from '$lib/stores/character.svelte';
 import localforage from 'localforage';
+import { clearLookFiles } from '$lib/services/storage/looks';
 import {
 	partitionNewRecords,
 	factKey,
@@ -369,6 +370,7 @@ export async function clearAllData(): Promise<void> {
 
 	const targets = listClearTargets(Object.keys(localStorage));
 	await db.transaction('rw', db.tables, () => Promise.all(db.tables.map((t) => t.clear())));
+	await clearLookFiles(STORAGE_INVENTORY);
 	await Promise.all(targets.localforage.map((store) => localforage.createInstance(store).clear()));
 	for (const key of targets.localStorage) localStorage.removeItem(key);
 

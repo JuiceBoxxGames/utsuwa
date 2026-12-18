@@ -35,7 +35,7 @@
 			<div class="companion">
 				<ProfilePortrait {profile} {active} />
 				<div class="identity">
-					<bdi>{profile.name}</bdi>
+					<bdi title={profile.name}>{profile.name}</bdi>
 					{#if active}<span class="setting-desc">{m.app_profile_where()}</span>{/if}
 				</div>
 				{#if active}
@@ -100,8 +100,9 @@
 <style>
 	.companions { display: grid; gap: 16px; }
 	.companion, footer, .active { display: flex; align-items: center; gap: 10px; }
-	.identity { flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; font-weight: 500; font-size: 14px; }
-	.active { gap: 6px; font-size: 13px; padding: 0 8px; }
+	.identity { color: var(--text-primary); flex: 1; min-width: 0; display: grid; gap: 2px; overflow-wrap: anywhere; font-weight: 500; font-size: 14px; }
+	.identity bdi { display: -webkit-box; -webkit-line-clamp: 2; line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+	.active { color: var(--text-primary); gap: 6px; font-size: 13px; padding: 0 8px; }
 	summary { color: var(--text-secondary); font-size: 13px; cursor: pointer; }
 	details .companion { margin-top: 12px; }
 	form { padding: 20px; display: grid; gap: 14px; font-size: 14px; overflow-wrap: anywhere; }

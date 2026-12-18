@@ -46,7 +46,9 @@ export class AvatarAnimator {
 		this.hooks
 			.loadClip(talkingUrl)
 			.then((clip) => {
-				if (!this.disposed) this.talkingClip = clip;
+				if (this.disposed) return;
+				this.talkingClip = clip;
+				if (this.hooks.isTalking() && !this.hooks.isPhotoActive() && !this.emotePlaying) this.setTalking(true);
 			})
 			.catch((error) => console.error('Error loading talking animation:', error));
 	}
@@ -74,6 +76,7 @@ export class AvatarAnimator {
 					if (this.hooks.isPhotoActive()) action.paused = true;
 				}
 				this.idle = action;
+				if (this.talking?.isRunning()) action.fadeOut(0.3);
 				this.hooks.onIdleReady();
 				this.scheduleIdleCycle(clip.duration);
 			})

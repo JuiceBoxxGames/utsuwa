@@ -822,3 +822,17 @@ test('the extraction prompt adds query-only picture fields when enabled', () => 
 	assert.ok(withPhoto.includes('Never output image URLs.'));
 	assert.ok(!withPhoto.includes('"show_images"'));
 });
+
+test('wardrobe is opt-in in both chat modes and the state fallback', () => {
+	const wardrobe = { choices: [{ id: 'jersey', name: 'Jersey', description: 'Soccer kit' }], current: 'base', remaining: 0 };
+	for (const appMode of ['companion', 'dating_sim'] as const) {
+		const context = makeContext({ state: makeState({ appMode }) });
+		assert.doesNotMatch(buildSystemPrompt(context), /<appearance>|"look":/);
+		const prompt = buildSystemPrompt({ ...context, wardrobe });
+		assert.match(prompt, /Current look: base/);
+		assert.match(prompt, /Soccer kit/);
+		assert.match(prompt, /"look": null/);
+	}
+	assert.doesNotMatch(buildExtractionSystemPrompt(), /<appearance>|"look":/);
+	assert.match(buildExtractionSystemPrompt(false, [], false, wardrobe), /Soccer kit/);
+});

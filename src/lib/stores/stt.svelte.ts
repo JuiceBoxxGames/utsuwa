@@ -51,7 +51,7 @@ function createSttStore() {
 	}
 
 	async function startListening(onComplete: (text: string) => void) {
-	if (profileSession.paused) return;
+		if (profileSession.paused) return;
 		if (!browser) return;
 		if (isListening || isTranscribing) return;
 

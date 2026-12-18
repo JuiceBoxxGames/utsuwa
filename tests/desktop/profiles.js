@@ -44,6 +44,27 @@ if (window.top === window && location.protocol !== 'about:') {
 			};
 		});
 	}
+	async function digest(file) {
+		const bytes = await crypto.subtle.digest('SHA-256', await file.arrayBuffer());
+		return Array.from(new Uint8Array(bytes)).join(',');
+	}
+
+	async function addLook() {
+		await until(() => document.querySelector('.model-card.active')?.textContent.includes('My own VRM'), 'custom base avatar');
+		(await button('Add look')).click();
+		const field = await until(() => document.querySelector('.wardrobe-editor input[type=file]'), 'wardrobe input');
+		const asset = await (await fetch('/models/AvatarSample_B.vrm')).blob();
+		localStorage.setItem('probe-look', await digest(asset));
+		const data = new DataTransfer();
+		data.items.add(new File([asset], 'Winter.vrm'));
+		field.files = data.files;
+		field.dispatchEvent(new Event('change', { bubbles: true }));
+		await until(() => find('Save look') && !find('Save look').disabled, 'an enabled save button');
+		find('Save look').click();
+		await button('Wear Winter');
+		await log('saved wardrobe file');
+	}
+
 	async function verify(prefix) {
 		const db = prefix + 'utsuwa-db';
 		const [character] = await getRecords(db, 'characterStates');
@@ -51,10 +72,25 @@ if (window.top === window && location.protocol !== 'about:') {
 		const [turn] = await getRecords(db, 'conversationTurns');
 		const [reminder] = await getRecords(db, 'reminders');
 		const files = await getRecords(prefix + 'utsuwa-vrm', 'models');
+		const original = files.find(file => file instanceof Blob && file.size === Number(localStorage.getItem('probe-bytes')));
+		if (!original) throw new Error('Missing avatar');
+		const originalHash = await digest(original);
+		if (!localStorage.getItem('probe-original')) localStorage.setItem('probe-original', originalHash);
+		if (localStorage.getItem('probe-original') !== originalHash) throw new Error('Avatar bytes changed');
+		if (localStorage.getItem('probe-look')) {
+			const entry = files.find(file => file?.version === 1 && file.looks)?.looks[0];
+			if (entry?.baseId !== 'custom-fixture' || entry.enabled) throw new Error('Wrong wardrobe owner or permissions');
+			let look = files.find(file => file instanceof Blob && file !== original);
+			if (!look) {
+				const root = await navigator.storage.getDirectory();
+				const dir = await root.getDirectoryHandle(prefix + 'utsuwa-looks-v1');
+				look = await (await dir.getFileHandle(entry.id + '.vrm')).getFile();
+			}
+			if (await digest(look) !== localStorage.getItem('probe-look')) throw new Error('Wardrobe bytes changed');
+		}
 		if (character.name !== 'Tsuki' || character.totalInteractions !== 1234 ||
 			character.id !== 13 || !(character.firstMet instanceof Date) ||
 			fact.content !== '椿 remembers blue seashells' || turn.sessionId !== 71 || reminder.sessionId !== 71 ||
-			!files.some(file => file instanceof Blob && file.size === Number(localStorage.getItem('probe-bytes'))) ||
 			!localStorage.getItem(prefix + 'utsuwa-settings')?.includes('fixture-only')) throw new Error('Recovery mismatch');
 	}
 	async function run() {
@@ -87,6 +123,7 @@ if (window.top === window && location.protocol !== 'about:') {
 			await waitOverlay('original');
 			await verify('');
 			await log('verified legacy data');
+			await addLook();
 			find('Add companion').click();
 			const field = await until(() => document.querySelector('.new-companion input.settings-field'), 'creation form');
 			field.value = 'Nori';
@@ -100,7 +137,9 @@ if (window.top === window && location.protocol !== 'about:') {
 			await waitOverlay('Nori');
 			const [catalog] = await getRecords('utsuwa.profiles.v1', 'records');
 			const prefix = 'utsuwa.profile.' + catalog.active + '.';
-			if ((await getRecords(prefix + 'utsuwa-db', 'facts')).length || localStorage.getItem(prefix + 'utsuwa-settings')) {
+			if ((await getRecords(prefix + 'utsuwa-db', 'facts')).length ||
+				(await getRecords(prefix + 'utsuwa-vrm', 'models')).some(value => value?.looks || value instanceof Blob) ||
+				localStorage.getItem(prefix + 'utsuwa-settings') || localStorage.getItem(prefix + 'utsuwa-mcp-v1')) {
 				throw new Error('Private profile state crossed into a new companion');
 			}
 			localStorage.setItem('probe-stage', 'back');

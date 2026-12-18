@@ -1,4 +1,5 @@
 import { browser } from '$app/environment';
+import { withProfileWrite } from '$lib/profiles/session';
 import { STORAGE_INVENTORY } from '$lib/db/storage-inventory';
 import { clampPhysicsIntensity, PHYSICS_INTENSITY_DEFAULT } from '../engine/spring-physics.ts';
 import { clampLipSyncIntensity, LIPSYNC_INTENSITY_DEFAULT } from '../services/lipsync/analyzer.ts';
@@ -306,8 +307,8 @@ function createDisplayStore() {
 		setPhysicsIntensity,
 		setLipSyncIntensity,
 		setSceneBackground,
-		setCustomBackgroundImage,
-		clearCustomBackgroundImage,
+		setCustomBackgroundImage: (file: File) => withProfileWrite(() => setCustomBackgroundImage(file)),
+		clearCustomBackgroundImage: () => withProfileWrite(clearCustomBackgroundImage),
 		setChatDisplayMode,
 		setSidebarPosition,
 		resetChatDisplay,

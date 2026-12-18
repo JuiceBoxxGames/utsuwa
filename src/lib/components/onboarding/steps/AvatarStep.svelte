@@ -18,8 +18,11 @@
 		showUploader = false;
 	}
 
-	function selectModel(id: string) {
-		vrmGalleryStore.setActiveModel(id);
+	let selectionError = $state(false);
+	async function selectModel(id: string) {
+		selectionError = false;
+		try { await vrmGalleryStore.setActiveModel(id); }
+		catch { selectionError = true; }
 	}
 </script>
 
@@ -29,6 +32,7 @@
 		<p class="ob-subtitle">{m.app_onb_avatar_subtitle()}</p>
 	</div>
 
+	{#if selectionError}<p role="alert">{m.app_avatar_save_failed()}</p>{/if}
 	<div class="gallery">
 		{#each vrmGalleryStore.models as model (model.id)}
 			<button

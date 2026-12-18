@@ -2,11 +2,18 @@
 	import { Dialog } from 'bits-ui';
 	import { vrmGalleryStore } from '$lib/stores/vrm-gallery.svelte';
 	import { Icon } from '$lib/components/ui';
+	import Wardrobe from './Wardrobe.svelte';
 	import VrmUploader from '$lib/components/vrm/VrmUploader.svelte';
 	import type { PersonaPageState } from './persona-page.svelte';
 	import { m } from '$lib/paraglide/messages';
 
 	let { page }: { page: PersonaPageState } = $props();
+	let error = $state('');
+	async function select(id: string) {
+		error = '';
+		try { await vrmGalleryStore.setActiveModel(id); }
+		catch { error = m.app_avatar_save_failed(); }
+	}
 </script>
 
 <Dialog.Root bind:open={page.uploadModalOpen}>
@@ -26,7 +33,7 @@
 				class="model-card"
 				class:active={model.id === vrmGalleryStore.activeModelId}
 				aria-pressed={model.id === vrmGalleryStore.activeModelId}
-				onclick={() => vrmGalleryStore.setActiveModel(model.id)}
+				onclick={() => select(model.id)}
 			>
 				<div class="model-preview">
 					{#if model.previewUrl}
@@ -59,7 +66,13 @@
 </Dialog.Portal>
 </Dialog.Root>
 
+{#if error || vrmGalleryStore.storageError}<p role="alert">{error || m.app_avatar_unavailable()}</p>{/if}
+{#key vrmGalleryStore.activeModelId}
+	<Wardrobe />
+{/key}
+
 <style>
+	[role=alert] { color: var(--color-error-text); font-size: 13px; }
 	:global(.upload-content) { --dialog-width: 400px; }
 	:global(.upload-title) { margin: 0; font-size: 16px; font-weight: 500; color: var(--text-primary); }
 	/* Model Gallery */

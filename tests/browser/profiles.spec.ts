@@ -1,6 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { readFileSync } from 'node:fs';
-import { waitForHydration } from './helpers';
+import { snap, waitForHydration } from './helpers';
 
 const fixture = readFileSync('tests/desktop/legacy-save.js', 'utf8');
 
@@ -104,6 +104,7 @@ test('fresh setup, cancellation and switching preserve A while B is independent'
 	expect(b.storage).not.toEqual(before.storage);
 	expect(b.character[0]).toMatchObject({ name: 'Snow', appMode: 'companion', totalInteractions: 0, affection: 0 });
 	expect(b.settings).toEqual({});
+	expect(b.character[0].systemPrompt).toContain('named {{char}}');
 	expect(b.assets.vrm['active-model-id']).toBe('default-vita');
 	expect(b.assets.vrm['model-list']).toBeUndefined();
 	expect(b.facts).toEqual([]);
@@ -410,4 +411,126 @@ test('an unreachable overlay times out without publishing a second companion', a
 	await page.getByRole('button', { name: 'Cancel' }).click();
 	await expect(page.locator('.companion')).toHaveCount(1);
 	expect(await readSave(page)).toEqual(original);
+});
+
+test('looks follow their companion in both windows and a backup restores the exact model', async ({ page }) => {
+	test.setTimeout(120000);
+	await install(page, true);
+	const overlay = await page.context().newPage();
+	await overlay.goto('/overlay');
+	await waitForHydration(overlay, false);
+
+	const looks = (p: Page) => p.evaluate(async () => {
+		const path = '/src/lib/stores/wardrobe.svelte.ts';
+		const { wardrobeStore } = await import(/* @vite-ignore */ path);
+		await wardrobeStore.ready;
+		return { id: wardrobeStore.group[0]?.id, active: wardrobeStore.active, count: wardrobeStore.group.length,
+			prompt: wardrobeStore.prompt, turns: wardrobeStore.remaining };
+	});
+	const hash = () => page.evaluate(async () => {
+		const storage = '/src/lib/services/storage/looks.ts';
+		const names = '/src/lib/db/storage-inventory.ts';
+		const { lookFiles } = await import(/* @vite-ignore */ storage);
+		const files = lookFiles((await import(/* @vite-ignore */ names)).STORAGE_INVENTORY);
+		const [entry] = (await files.metadata()).looks;
+		const file = await files.read(entry.id);
+		return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', await file.arrayBuffer())));
+	});
+
+	await page.getByRole('button', { name: 'Add look' }).click();
+	const dialog = page.getByRole('dialog');
+	await dialog.locator('input[type=file]').setInputFiles('static/models/Victoria_Rubin.vrm');
+	await dialog.getByLabel('Look name').fill('Formal');
+	await dialog.getByLabel('Description').fill('Private to Tsuki');
+	await dialog.getByRole('switch').click();
+	await dialog.getByRole('button', { name: 'Save look' }).click();
+	await expect(dialog).toHaveCount(0, { timeout: 20000 });
+	const id = (await looks(page)).id;
+	const original = await hash();
+	await page.getByRole('button', { name: 'Wear Formal' }).click();
+	await expect.poll(async () => (await looks(overlay)).active).toBe(id);
+	expect(await looks(overlay)).toEqual(await looks(page));
+	await create(page, 'Nori');
+	await ready(page, 'Nori');
+	await expect(overlay.getByRole('button', { name: 'Switch companion, currently Nori' })).toBeVisible();
+	for (const view of [overlay, page]) {
+		const state = await looks(view);
+		expect(state.count).toBe(0);
+		expect(state.prompt).toBeUndefined();
+		expect(state.active).toBe('base');
+	}
+	await page.goto('/app/settings/data');
+	await page.getByRole('button', { name: 'Restore as new companion' }).click();
+	await expect(page.getByRole('button', { name: 'Back up Tsuki copy' })).toBeVisible({ timeout: 30000 });
+	expect(await hash()).toEqual(original);
+	expect(await looks(page)).toMatchObject({ id, count: 1, active: 'base' });
+	await page.goto('/app/settings/persona');
+	await page.getByRole('button', { name: 'Switch to Tsuki', exact: true }).click();
+	await ready(page, 'Tsuki');
+	expect(await hash()).toEqual(original);
+});
+
+test('long labels stay usable with a keyboard, in dark mode and on a small overlay', async ({ page }) => {
+	test.setTimeout(90000);
+	await install(page);
+	const name = '星'.repeat(60);
+	if (process.env.VISUAL_REVIEW) {
+		await page.evaluate(async () => {
+			const galleryPath = '/src/lib/stores/vrm-gallery.svelte.ts';
+			const helperPath = '/src/lib/utils/vrm-thumbnail.ts';
+			const { vrmGalleryStore: gallery } = await import(/* @vite-ignore */ galleryPath);
+			const { generateVrmThumbnail } = await import(/* @vite-ignore */ helperPath);
+			for (const model of gallery.models) await gallery.setModelPreview(model.id, await generateVrmThumbnail(model.url));
+		});
+	}
+	await snap(page, 'companions.png');
+	const addButton = page.getByRole('button', { name: 'Add companion' });
+	await addButton.focus();
+	await page.keyboard.press('Enter');
+	const dialog = page.getByRole('dialog', { name: 'New companion' });
+	await dialog.getByLabel('Profile name').fill('Tsuki');
+	await snap(page, 'new.png');
+	await dialog.getByRole('button', { name: 'Create and switch' }).click();
+	await expect(dialog.getByRole('alert')).toBeVisible();
+	await dialog.getByLabel('Profile name').fill(name);
+	await dialog.getByRole('radio', { name: 'Use a saved provider' }).check();
+	await expect(dialog).not.toContainText('fixture-only');
+	await expect(dialog).not.toContainText('never-share');
+	await expect(dialog).toContainText('example.invalid');
+	await snap(page, 'reuse.png');
+	await page.keyboard.press('Escape');
+	await expect(addButton).toBeFocused();
+	await create(page, name);
+	await ready(page, name);
+	await page.evaluate(async () => {
+		const path = '/src/lib/utils/color-mode.ts';
+		(await import(/* @vite-ignore */ path)).setColorMode('dark');
+	});
+	await page.evaluate(async () => {
+		await Promise.allSettled(document.getAnimations().filter(a => a.effect?.getComputedTiming().iterations !== Infinity).map(a => a.finished));
+	});
+	await snap(page, 'long-label.png', { animations: 'disabled', scale: 'css' });
+	for (const route of ['/app', '/overlay']) {
+		if (route === '/overlay') await page.setViewportSize({ width: 320, height: 410 });
+		await page.goto(route);
+		await waitForHydration(page, false);
+		const picker = page.getByRole('button', { name: 'Switch companion, currently ' + name });
+		if (route === '/app') {
+			expect(await picker.evaluate(el => {
+				const rect = el.getBoundingClientRect();
+				const other = document.querySelector('.top-left-buttons')!.getBoundingClientRect();
+				return rect.left >= other.right || rect.top >= other.bottom;
+			})).toBe(true);
+		}
+		await picker.click();
+		const popover = page.locator('.profile-menu');
+		await expect(popover).toBeVisible();
+		await snap(page, route === '/app' ? 'quick-switch.png' : 'overlay-switch.png', { scale: 'css', animations: 'disabled' });
+		await expect.poll(() => popover.evaluate(menu => {
+			const rect = menu.getBoundingClientRect();
+			return rect.x >= 0 && rect.right <= innerWidth && rect.y >= 0 && rect.bottom <= innerHeight;
+		})).toBe(true);
+		await page.keyboard.press('Escape');
+		await expect(picker).toBeFocused();
+	}
 });
