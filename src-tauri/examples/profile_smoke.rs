@@ -130,13 +130,14 @@ fn main() {
         .setup(move |app| {
             assert_eq!(app.config().identifier, test_id);
             let rollback = release_dir.is_some();
+            let first_run = rollback && std::env::var_os("UTSUWA_TEST_FIRST_RUN").is_some();
             let legacy = !rollback && std::env::var_os("UTSUWA_TEST_PERSONAS").is_some();
             for label in ["main", "overlay"] {
                 if rollback && label == "overlay" {
                     continue;
                 }
                 let script = format!(
-                    "(() => {{const surface='{label}', rollback={rollback}, legacy={legacy};\n{seed}\n{scenario}\n}})();"
+                    "(() => {{const surface='{label}', rollback={rollback}, legacy={legacy}, firstRun={first_run};\n{seed}\n{scenario}\n}})();"
                 );
                 let builder =
                     WebviewWindowBuilder::new(app, label, WebviewUrl::App("robots.txt".into()))

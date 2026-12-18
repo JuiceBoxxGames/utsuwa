@@ -75,3 +75,4 @@ jobs:
           "${args[@]}"
           UTSUWA_TEST_PERSONAS=1 "${args[@]}"
           UTSUWA_TEST_RELEASE=.e2e-tmp/previous/build "${args[@]}"
+          UTSUWA_TEST_FIRST_RUN=1 UTSUWA_TEST_RELEASE=.e2e-tmp/previous/build "${args[@]}"

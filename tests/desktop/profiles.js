@@ -189,6 +189,89 @@ if (window.top === window && location.protocol !== 'about:') {
 		await log('requested create');
 	}
 
+	// This scenario starts from the released UI with no fixture, precreated
+	// schema or saved character. Compare its own complete row across the upgrade.
+	async function firstSave() {
+		const persona = '/app/settings/persona';
+		const name = '夕凪 🌙';
+		const phase = localStorage.getItem('probe-stage');
+		const rows = () => getRecords('utsuwa-db', 'characterStates');
+		const open = (stage, path) => {
+			localStorage.setItem('probe-stage', stage);
+			location.replace(path);
+		};
+		if (location.pathname.endsWith('robots.txt')) {
+			if (localStorage.length || (indexedDB.databases && (await indexedDB.databases()).length)) {
+				throw new Error('First-run test requires empty storage');
+			}
+			localStorage.setItem('PARAGLIDE_LOCALE', 'ja');
+			open('released', persona + '?v0.23.1');
+			return;
+		}
+		await log('v0.23.1 first save ' + phase);
+		if (phase === 'released') {
+			const input = await until(() => {
+				const field = document.querySelector('#character-name');
+				return field?.value === 'Utsuwa' && document.documentElement.lang === 'ja' && field;
+			}, 'the released Japanese first run');
+			if (find('コンパニオンを追加')) throw new Error('First run used the new frontend');
+			input.value = name;
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+			input.dispatchEvent(new Event('blur'));
+			await until(async () => (await rows())[0]?.name === name, 'released save');
+			localStorage.setItem('probe-first-save', JSON.stringify(await rows()));
+			open('upgraded', persona);
+			return;
+		}
+		const compare = async () => {
+			if (JSON.stringify(await rows()) !== localStorage.getItem('probe-first-save')) {
+				throw new Error('The first-run original changed');
+			}
+		};
+		if (phase === 'upgraded') {
+			await button('コンパニオンを追加');
+			await button('ルックを追加');
+			if (document.documentElement.lang !== 'ja' || document.querySelector('#character-name')?.value !== name) {
+				throw new Error('The upgrade lost the selected language or character');
+			}
+			await compare();
+			localStorage.setItem('PARAGLIDE_LOCALE', 'ru');
+			open('backup', '/app/settings/data');
+			return;
+		}
+		if (phase === 'backup') {
+			(await button('Создать копию ' + name)).click();
+			await button('Восстановить как нового компаньона');
+			await compare();
+			// Interrupt startup with a bad setting. Only the isolated original
+			// is unreadable. The real backup must still open in a different store.
+			localStorage.setItem('utsuwa-settings', '{"broken');
+			open('recovery', persona);
+			return;
+		}
+		if (phase === 'recovery') {
+			const restore = await button('Восстановить как нового компаньона');
+			if (document.documentElement.lang !== 'ru' || !find('Попробовать снова') || find('Добавить компаньона')) {
+				throw new Error('Recovery did not open in Russian');
+			}
+			await compare();
+			localStorage.setItem('probe-stage', 'restored');
+			restore.click();
+			return;
+		}
+		if (phase !== 'restored') throw new Error('Unexpected first-run stage');
+		await button('Добавить компаньона');
+		await button('Добавить образ');
+		await until(() => document.querySelector('.companion:has(.active) bdi')?.textContent === 'Копия ' + name, 'restored label');
+		const [catalog] = await getRecords('utsuwa.profiles.v1', 'records');
+		const copy = await getRecords('utsuwa.profile.' + catalog.active + '.utsuwa-db', 'characterStates');
+		if (catalog.active === 'original' || JSON.stringify(copy) !== localStorage.getItem('probe-first-save') ||
+			localStorage.getItem('utsuwa-settings') !== '{"broken') throw new Error('First save did not restore separately');
+		await compare();
+		await log('verified v0.23.1 first save, Japanese upgrade and Russian recovery');
+		await invoke('probe_done', { error: '' });
+	}
+
 	async function previousRelease() {
 		const persona = '/app/settings/persona';
 		const data = '/app/settings/data';
@@ -345,6 +428,46 @@ if (window.top === window && location.protocol !== 'about:') {
 			location.replace(surface === 'main' ? '/app/settings/persona' : '/overlay');
 			return;
 		}
+		const language = localStorage.getItem('probe-language');
+		const checkLocale = async (locale, picker, add) => {
+			if (surface === 'overlay') {
+				await button(picker);
+				if (document.documentElement.lang !== locale) throw new Error('Overlay language did not update');
+				localStorage.setItem('probe-overlay-locale', locale);
+				return;
+			}
+			await button(add);
+			await until(() => localStorage.getItem('probe-overlay-locale') === locale, 'localized overlay ' + locale);
+			if (document.documentElement.lang !== locale ||
+				document.querySelector('.companion:has(.active) bdi')?.textContent !== 'Tsuki') {
+				throw new Error('Language change lost the active companion');
+			}
+			await log('verified ' + locale + ' profile controls in both windows');
+		};
+		const switchLanguage = async locale => {
+			const picker = await button(locale === 'ja' ? 'Language' : '言語');
+			const pointer = (node, type) => node.dispatchEvent(new PointerEvent(type, {
+				pointerType: 'mouse', button: 0, bubbles: true, cancelable: true
+			}));
+			picker.focus();
+			pointer(picker, 'pointerdown');
+			pointer(picker, 'pointerup');
+			const item = await until(() => document.querySelector('[role="option"][data-value="' + locale + '"]'), locale);
+			localStorage.setItem('probe-language', locale);
+			pointer(item, 'pointerdown');
+			pointer(item, 'pointerup');
+			await until(() => false, 'language reload ' + locale);
+		};
+		if (language === 'ja') {
+			await checkLocale('ja', 'コンパニオンを切り替える、現在はTsuki', 'コンパニオンを追加');
+			if (surface === 'main') await switchLanguage('ru');
+			return;
+		}
+		if (language === 'ru') {
+			await checkLocale('ru', 'Сменить компаньона, сейчас Tsuki', 'Добавить компаньона');
+			if (surface === 'main') await invoke('probe_done', { error: '' });
+			return;
+		}
 		const changed = localStorage.getItem('probe-switched');
 		const name = changed ? 'Tsuki' : 'Retained second card';
 		if (surface === 'overlay') {
@@ -381,10 +504,11 @@ if (window.top === window && location.protocol !== 'about:') {
 			return;
 		}
 		await log('verified separate persona histories in both windows');
-		await invoke('probe_done', { error: '' });
+		await switchLanguage('ja');
 	}
 
 	async function run() {
+		if (firstRun) return firstSave();
 		if (rollback) return previousRelease();
 		if (legacy) return previousPersonas();
 		await log('opened ' + location.pathname);

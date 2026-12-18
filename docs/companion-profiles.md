@@ -2,7 +2,7 @@
 
 ## What belongs to a companion
 
-The desktop client resolves the active ID in [the startup hook](../src/hooks.client.ts) before SvelteKit imports stores. The app waits for the live character read before showing controls. If a previously seen row disappears or its ID changes, startup stops before automatic updates can write. [The inventory](../src/lib/db/storage-inventory.ts) owns the database names, file directories, keys and channels.
+The desktop client resolves the active ID in [the startup hook](../src/hooks.client.ts) before SvelteKit imports stores. The app waits for the live character read before showing controls. The app checks the row ID on each character read and again inside each save transaction. If a previously seen row disappears or its ID changes, the app stops that operation before it can write. [The inventory](../src/lib/db/storage-inventory.ts) owns the database names, file directories, keys and channels.
 
 | Owner | Data |
 | --- | --- |
@@ -19,7 +19,7 @@ A new companion starts without connections. Explicit provider reuse copies one p
 
 ## Switching and recovery
 
-1. The coordinator pauses the main window and overlay. Busy replies, recording, pending uploads, unresolved tools and attached images block switching. Each window saves its draft and flushes pending writes.
+1. The coordinator pauses the main window and overlay. Busy replies, recording, pending uploads, unresolved tools and attached images block switching. Each window saves its draft and flushes pending writes. Changing the desktop language uses the same check because both windows must reload.
 2. New companions and restores go to fresh stores. Both windows check the destination. The directory transaction compares the prior revision and commits the active ID and activation together. A stale writer cannot win a second time.
 3. Each window reads the committed directory and reloads when its activation changes. Callbacks retain the old storage binding. A late broadcast cannot join a later activation, even if the user switched back to the same companion.
 4. In-place imports and resets verify a backup before recording an intent in the directory. A crash leaves the affected save blocked until recovery. A partial deletion stays archived for retry. Permanent deletion requires the exact name of an archived secondary profile.
@@ -28,7 +28,7 @@ The directory has two copies in a single IndexedDB database. They protect agains
 
 ### Local backups
 
-The [desktop commands](../src-tauri/src/recovery.rs) store encrypted files in `profile-recovery` under the app's local data directory. Each part uses AES-256-GCM with a fresh nonce, the backup ID and the part number. The application reads each part back before publishing the directory by rename. An incomplete staging directory ends in `.pending` and stays out of the backup list. The first switch out of the original profile, manual backup, merge, replacement and reset all use the same format. When a backup contains multiple old personas, the restore picker opens one at a time.
+The [desktop commands](../src-tauri/src/recovery.rs) store encrypted files in `profile-recovery` under the app's local data directory. Each part uses AES-256-GCM with a fresh nonce, the backup ID and the part number. The app checks row and file counts against the source and rejects missing files or settings. It reads each part back before publishing the directory by rename. Before an import or reset, it also reopens the published copy and authenticates every part again. If that check fails, the source stays in place. An incomplete staging directory ends in `.pending` and stays out of the backup list. The first switch out of the original profile, manual backup, merge, replacement and reset all use the same format. When a backup contains multiple old personas, the restore picker opens one at a time.
 
 Recovery files include credentials. Keep the whole recovery directory and its `device.key` together. The key lives under the same OS account. Someone with access to both can decrypt copies. Never commit a real save, recovery directory, key or trace from a user's app.
 
@@ -64,8 +64,17 @@ previous=$(mktemp -d)
 git archive d37d8928acea6252d5acae1ee1e2094a8fa694ce | tar -x -C "$previous"
 (cd "$previous" && pnpm install --frozen-lockfile && pnpm build)
 UTSUWA_TEST_RELEASE="$previous/build" cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol
+UTSUWA_TEST_FIRST_RUN=1 UTSUWA_TEST_RELEASE="$previous/build" cargo run --locked --manifest-path src-tauri/Cargo.toml --example profile_smoke --features tauri/custom-protocol
 ```
 
-The first run opens two native WebViews with a synthetic populated save. It adds a wardrobe file, switches both windows, starts a switch from the overlay and checks that a reset requires the correct name. It compares the original records and file hashes after resetting the second companion. It delays the live character read to check that the restore button stays unavailable until the character loads. It restores each backup and checks permissions and paused reminders. The second run opens an old schema 1 save with two distinct histories and checks both windows after switching. The third run edits the fixture with the released v0.23.1 frontend, upgrades, creates another companion, reopens the old frontend, uses its global reset and upgrades again. It compares saved records and file hashes. Finally it interrupts a second restore after the character state commits, deletes the test directory database and checks that recovery offers only complete companions. Only the test executable serves the old frontend. It uses today's Tauri host and does not install or run an older OS package.
+The first run opens two native WebViews with a synthetic populated save. It adds a wardrobe file, switches both windows, starts a switch from the overlay and checks that a reset requires the correct name. It compares the original records and file hashes after resetting the second companion. It delays the live character read to check that the restore button stays unavailable until the character loads. It restores each backup and checks permissions and paused reminders.
+
+The second run opens a schema 1 save with two distinct histories. It checks both windows after switching companions and then changes the language to Japanese and Russian in Settings. Both windows must use the selected language and keep the same companion.
+
+The third run edits the fixture with the released v0.23.1 frontend, upgrades, creates another companion, reopens the old frontend, uses its global reset and upgrades again. It compares saved records and file hashes. Finally it interrupts a second restore after the character state commits, deletes the test directory database and checks that recovery offers only complete companions.
+
+The fourth run starts with empty storage. It creates a character in Japanese using v0.23.1, compares the whole saved character after upgrade, and makes a backup in Russian. It damages a setting in the test store and restores a separate copy. The test compares both character records with the released save and checks that recovery left the damaged setting alone.
+
+Only the test executable serves the old frontend. It uses today's Tauri host and does not install or run an older OS package.
 
 An old desktop build sees the original companion. Its reset can erase that original. Before downgrading, preserve the recovery directory and export any companions you need to transfer. Test a rollback only with disposable data.
