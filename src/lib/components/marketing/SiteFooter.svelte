@@ -5,16 +5,26 @@
 	import { sectionUrl } from '$lib/config/links';
 	import { GITHUB_REPO, GITHUB_RELEASES } from '$lib/config/site';
 	import { m } from '$lib/paraglide/messages';
-	import { getLocale } from '$lib/paraglide/runtime';
+	import { getLocale, locales } from '$lib/paraglide/runtime';
+	import { isLandingPath, landingLocales } from '$lib/utils/marketing-routes';
 
 	// The footer only renders on main-site pages, so its links stay relative
 	// (absolute apex URLs would bounce through the apex-to-www redirect).
 	// Only the landing page is translated, so the language switch only shows there
-	const translated = $derived(['/', '/ja'].includes(page.url.pathname));
+	const translated = $derived(isLandingPath(page.url.pathname));
 	const locale = getLocale();
+	let { compact = false }: { compact?: boolean } = $props();
 </script>
 
-<footer class="site-footer">
+<footer class="site-footer" class:compact role={compact ? 'contentinfo' : undefined}>
+	{#if compact}
+		<nav class="quick-links" aria-label={m.footer_resources()}>
+			<a href={sectionUrl('docs')}>{m.nav_docs()}</a>
+			<a href="/blog">{m.nav_blog()}</a>
+			<a href="/privacy">{m.footer_privacy()}</a>
+			<a href="/terms">{m.footer_terms()}</a>
+		</nav>
+	{:else}
 	<div class="footer-top">
 		<a href="/" class="footer-logo" aria-label={m.nav_home()}>
 			<img src="/brand-assets/logo.svg" alt="" />
@@ -40,14 +50,19 @@
 			</div>
 		</div>
 	</div>
+	{/if}
 
 	<div class="footer-bottom">
 		<p class="footer-copyright">{m.footer_copyright()}</p>
 		<div class="footer-controls">
 			{#if translated}
 				<nav class="footer-language" aria-label={m.language()}>
-					<a href="/" hreflang="en" lang="en" aria-current={locale === 'en' ? 'true' : undefined} data-sveltekit-reload>English</a>
-					<a href="/ja" hreflang="ja" lang="ja" aria-current={locale === 'ja' ? 'true' : undefined} data-sveltekit-reload>日本語</a>
+					{#each locales as lang}
+						<a href={landingLocales[lang].path} hreflang={lang} lang={lang}
+							aria-current={locale === lang ? 'true' : undefined} data-sveltekit-noscroll>
+							{landingLocales[lang].label}
+						</a>
+					{/each}
 				</nav>
 			{/if}
 			<ThemeToggle />
@@ -159,6 +174,42 @@
 
 	.footer-language a[aria-current='true'] {
 		color: var(--text-secondary);
+	}
+
+	.site-footer.compact {
+		margin: 0;
+		padding: 0;
+	}
+
+	.quick-links {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		column-gap: 18px;
+	}
+	.quick-links a {
+		font-size: 14px;
+		line-height: 36px;
+		text-underline-offset: 4px;
+	}
+	.quick-links a:hover { text-decoration: underline; }
+	.compact .footer-bottom {
+		padding: 0;
+		flex-direction: column-reverse;
+		align-items: flex-start;
+		gap: 8px;
+		border: 0;
+	}
+	.compact .footer-copyright { font-size: 12px; }
+	.compact .footer-language a { min-height: 40px; }
+	.compact .footer-controls { flex-wrap: wrap; }
+	@media (max-width: 800px) and (orientation: portrait) {
+		.quick-links { justify-content: center; column-gap: 14px; }
+		.quick-links a { font-size: 13px; }
+		.quick-links:lang(ja) { column-gap: 10px; }
+		.quick-links:lang(ja) a { font-size: 12px; }
+		.compact .footer-bottom { align-items: center; }
+		.compact .footer-copyright { font-size: 11px; text-align: center; text-wrap: balance; }
 	}
 
 	@media (max-width: 720px) {

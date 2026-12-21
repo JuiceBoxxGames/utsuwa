@@ -62,7 +62,7 @@ pnpm test:browser  # Playwright tests in tests/browser
 
 ## Adding Strings
 
-Only the landing page is translated so far, with Paraglide JS. Messages live in `messages/en.json` and `messages/ja.json`; add every new key to both. `src/lib/paraglide/` is generated, so don't commit it. `pnpm check` regenerates it.
+The landing page, app and overlay use Paraglide JS. Add landing page messages to `messages/en.json`, `messages/ja.json` and `messages/ru.json`. Run `pnpm check` to regenerate `src/lib/paraglide/`. Keep generated files out of git.
 
 ## Reporting Bugs
 

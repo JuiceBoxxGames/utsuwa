@@ -2,6 +2,8 @@
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import { page } from '$app/state';
 	import { localPath, sectionUrl, mainUrl, isSection } from '$lib/config/links';
+	import LanguageMenu from './LanguageMenu.svelte';
+	import type { Locale } from '$lib/paraglide/runtime';
 	import { m } from '$lib/paraglide/messages';
 
 	// One header for the marketing site and the docs. The docs pass a sidebar
@@ -12,9 +14,11 @@
 	interface Props {
 		onToggleSidebar?: () => void;
 		sidebarOpen?: boolean;
+		onFeatures?: () => void;
+		locale?: Locale;
 	}
 
-	let { onToggleSidebar, sidebarOpen = false }: Props = $props();
+	let { onToggleSidebar, sidebarOpen = false, onFeatures, locale = 'en' }: Props = $props();
 
 	const currentPath = $derived(page.url.pathname);
 
@@ -28,14 +32,14 @@
 	});
 	const inDocs = $derived(!!onToggleSidebar);
 	const href = $derived({
-		home: inDocs ? localPath('docs') : '/',
+		home: inDocs ? localPath('docs') : onFeatures ? '#meet' : '/',
 		docs: inDocs ? localPath('docs') : sectionUrl('docs'),
 		blog: inDocs ? mainUrl('/blog') : '/blog',
 		download: inDocs ? mainUrl('/download') : '/download'
 	});
 </script>
 
-<header class="site-header" class:marketing={!inDocs} class:scrolled>
+<header class="site-header" class:marketing={!inDocs} class:tour-header={!!onFeatures} class:scrolled>
 	<div class="header-inner">
 	<div class="header-left">
 		{#if onToggleSidebar}
@@ -51,20 +55,24 @@
 				<Icon name={sidebarOpen ? 'xmark' : 'bars'} size={18} />
 			</button>
 		{/if}
-		<a href={href.home} class="logo" class:desktop-logo={inDocs} aria-label={m.nav_home()}>
+		<a href={href.home} class="logo" class:desktop-logo={inDocs} aria-label={m.nav_home({}, { locale })}>
 			<img src="/brand-assets/logo.svg" alt="Utsuwa" class="logo-img" />
 		</a>
 	</div>
 	<div class="header-right">
-		<nav class="header-nav" aria-label="Site">
-			<a href={href.docs} class="nav-link" class:active={isSection('docs')} aria-current={isSection('docs') ? 'page' : undefined}>{m.nav_docs()}</a>
-			<a href={href.blog} class="nav-link" class:active={currentPath.startsWith('/blog')}>{m.nav_blog()}</a>
+		<nav class="header-nav" aria-label={m.nav_site({}, { locale })}>
+			{#if onFeatures}
+				<button class="nav-link" type="button" onclick={onFeatures} aria-haspopup="dialog">{m.nav_features({}, { locale })}</button>
+			{/if}
+			<a href={href.docs} class="nav-link" class:active={isSection('docs')} aria-current={isSection('docs') ? 'page' : undefined}>{m.nav_docs({}, { locale })}</a>
+			<a href={href.blog} class="nav-link" class:active={currentPath.startsWith('/blog')}>{m.nav_blog({}, { locale })}</a>
 		</nav>
-		<a href={href.download} aria-label={m.nav_download()} class="btn btn-secondary btn-sm">
+		{#if onFeatures}<LanguageMenu {locale} />{/if}
+		<a href={href.download} aria-label={m.nav_download({}, { locale })} class="btn btn-secondary btn-sm">
 			<Icon name="download" size={14} />
-			<span class="download-label">{m.nav_download()}</span>
+			<span class="download-label">{m.nav_download({}, { locale })}</span>
 		</a>
-		<a href={sectionUrl('app')} class="btn btn-primary btn-sm">{m.nav_try()}</a>
+		<a href={sectionUrl('app')} class="btn btn-primary btn-sm">{m.nav_try({}, { locale })}</a>
 	</div>
 	</div>
 </header>

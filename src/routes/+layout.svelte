@@ -4,7 +4,7 @@
 	import { onMount } from 'svelte';
 	import { profilesEnabled } from '$lib/profiles/runtime';
 	import { applyColorMode, getColorMode } from '$lib/utils/color-mode';
-	import { isMarketingRoute } from '$lib/utils/marketing-routes';
+	import { isLandingPath, isMarketingRoute } from '$lib/utils/marketing-routes';
 	import { isTauri } from '$lib/services/platform';
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
@@ -20,8 +20,7 @@
 
 	// Marketing/content routes that should never live inside the desktop app.
 	const isWebOnly = (path: string) =>
-		path === '/' ||
-		path === '/ja' ||
+		isLandingPath(path) ||
 		path.startsWith('/docs') ||
 		path.startsWith('/blog') ||
 		path.startsWith('/download');

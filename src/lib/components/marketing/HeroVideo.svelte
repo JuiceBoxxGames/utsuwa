@@ -3,6 +3,7 @@
 	import PauseIcon from '@lucide/svelte/icons/pause';
 	import PlayIcon from '@lucide/svelte/icons/play';
 	import { m } from '$lib/paraglide/messages';
+	import { saveData } from './data-saver';
 
 	// The device loop (laptop, wall screen, phone), rendered once per theme.
 	// Only the loop for the current theme loads and plays; reduced motion keeps
@@ -17,16 +18,22 @@
 	onMount(() => {
 		const html = document.documentElement;
 		const still = matchMedia('(prefers-reduced-motion: reduce)');
-		paused = still.matches;
+		let inView = false;
+		paused = still.matches || saveData();
 		sync = () => {
 			const [on, off] = html.classList.contains('dark') ? [dark!, light!] : [light!, dark!];
 			off.pause();
-			if (paused) on.pause();
+			if (paused || !inView || document.hidden) on.pause();
 			else void on.play().catch(() => {});
 		};
-		sync();
+		const viewport = new IntersectionObserver(([entry]) => {
+			inView = entry.isIntersecting;
+			sync();
+		});
+		viewport.observe(light!.parentElement!);
+		document.addEventListener('visibilitychange', sync);
 		const onMotion = () => {
-			paused = still.matches;
+			paused = still.matches || saveData();
 			sync();
 		};
 		const observer = new MutationObserver(() => sync());
@@ -34,6 +41,8 @@
 		still.addEventListener('change', onMotion);
 		return () => {
 			observer.disconnect();
+			viewport.disconnect();
+			document.removeEventListener('visibilitychange', sync);
 			still.removeEventListener('change', onMotion);
 		};
 	});

@@ -24,7 +24,7 @@
 			<span class="ico"><HouseIcon size={14} /></span>
 			<span class="name">
 				<b>Home Assistant</b>
-				<small>MCP server</small>
+				<small>{m.adv_tools_server()}</small>
 			</span>
 			<span class="ok"><CheckIcon size={12} /></span>
 		</div>
