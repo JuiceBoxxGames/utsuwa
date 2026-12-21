@@ -35,13 +35,17 @@ async function interruptRestore(page: Page) {
 }
 
 for (const loseIndex of [false, true]) {
-	test('a killed restore stays inactive and removable ' + (loseIndex ? 'after directory loss' : 'after restart'), async ({ page }) => {
-		await install(page);
-		const original = await readSave(page);
-		await create(page, 'Second');
-		await ready(page, 'Second');
-		const second = await readSave(page);
-		await interruptRestore(page);
+	test('a killed restore stays inactive and removable ' + (loseIndex ? 'after directory loss' : 'after restart'), async ({ page: restoring, context }) => {
+		await install(restoring);
+		const original = await readSave(restoring);
+		await create(restoring, 'Second');
+		await ready(restoring, 'Second');
+		const second = await readSave(restoring);
+		await interruptRestore(restoring);
+		// Terminate the blocked restore. Reusing the tab lets a late WebKit
+		// reload interrupt directory deletion or the next app startup.
+		await restoring.close();
+		const page = await context.newPage();
 		if (loseIndex) await loseDirectory(page);
 		await page.goto('/app/settings/persona');
 		if (loseIndex) {

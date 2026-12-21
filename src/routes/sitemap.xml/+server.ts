@@ -1,5 +1,6 @@
 import type { RequestHandler } from './$types';
 import { SITE_URL } from '$lib/config/site';
+import { landingLocales } from '$lib/utils/marketing-routes';
 
 const blogModules = import.meta.glob('/src/content/blog/*.md', { eager: true });
 const docsModules = import.meta.glob('/src/content/docs/**/*.md', { eager: true });
@@ -25,8 +26,10 @@ export const GET: RequestHandler = () => {
 	}));
 
 	const staticPages: SitemapEntry[] = [
-		{ url: SITE_URL, priority: '1.0' },
-		{ url: `${SITE_URL}/ja`, priority: '0.9' },
+		...Object.values(landingLocales).map(({ path }) => ({
+			url: path === '/' ? SITE_URL : SITE_URL + path,
+			priority: path === '/' ? '1.0' : '0.9'
+		})),
 		{ url: `${SITE_URL}/download`, priority: '0.8' },
 		{ url: `${SITE_URL}/docs/overview/introduction`, priority: '0.8' },
 		{ url: `${SITE_URL}/blog`, priority: '0.8' },

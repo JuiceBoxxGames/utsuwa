@@ -2,7 +2,7 @@
 
 The app uses layered neutral fills, compact controls, and a single ink accent. Shape and hierarchy come from background color, spacing, and rounded corners. Resting controls and panels do not need visible strokes.
 
-These rules cover every surface outside the 3D scene: the main app, settings, desktop overlay, documentation, the marketing site (landing, `/ja`, download), the blog, the legal pages, and their portaled menus and dialogs. They all share one set of tokens and components.
+These rules cover every surface outside the 3D scene: the main app, settings, desktop overlay, documentation, the marketing site (landing, `/ja`, `/ru`, download), the blog, the legal pages, and their portaled menus and dialogs. They all share one set of tokens and components.
 
 ## Shared styles
 

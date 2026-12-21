@@ -316,7 +316,7 @@ The MCP routes answer `404` unless `MCP_ENABLED` is `server` (or `both`). stdio 
 
 ### Marketing Site i18n
 
-The landing page is localized with Paraglide JS. English is at `/` and Japanese at `/ja`. Messages live in `messages/en.json` and `messages/ja.json`, and `project.inlang/` configures the project. The compiled output goes to `src/lib/paraglide/`, which is generated and not committed. `src/hooks.server.ts` runs the Paraglide middleware only for marketing routes, and `src/hooks.ts` removes the locale prefix before routing. The app, docs, and blog are English only.
+The landing page follows the URL. English is at `/`, Japanese at `/ja`, and Russian at `/ru`. The app and overlay use the saved language or the browser preference. Paraglide compiles `messages/{locale}.json` using `project.inlang/` and writes generated files to `src/lib/paraglide/`. The server runs the locale middleware only for marketing routes. The reroute hook in `src/hooks.ts` maps all three landing paths to the same page. Docs and blog articles are in English.
 
 ## Project Structure
 

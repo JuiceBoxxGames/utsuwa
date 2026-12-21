@@ -3,7 +3,7 @@
 	import { formatDate } from '$lib/utils/format-date';
 	import type { BlogPostMeta } from '$lib/utils/blog-posts';
 
-	let { post, eager = false }: { post: BlogPostMeta; eager?: boolean } = $props();
+	let { post, eager = false, locale }: { post: BlogPostMeta; eager?: boolean; locale?: string } = $props();
 </script>
 
 <a href="/blog/{post.slug}" class="post-card">
@@ -15,7 +15,7 @@
 		/>
 	</div>
 	<div class="post-card-copy">
-		<time class="post-card-date" datetime={post.date}>{formatDate(post.date)}</time>
+		<time class="post-card-date" datetime={post.date}>{formatDate(post.date, locale)}</time>
 		<h3 class="post-card-title">{post.title}</h3>
 		<p class="post-card-text">{post.description}</p>
 	</div>

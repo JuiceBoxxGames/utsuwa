@@ -1,4 +1,12 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
+
+async function openFeatures(page: Page) {
+	await page.locator('#desktop').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
+	await page.getByRole('button', { name: 'See more features' }).click();
+	const dialog = page.getByRole('dialog', { name: 'Features' });
+	await expect(dialog).toBeVisible();
+	await expect(dialog.locator('#device-title')).toBeVisible();
+}
 
 // Marketing pages share the docs and app system, so they follow the saved color mode.
 test('marketing pages follow the saved dark mode before hydration', async ({ page }) => {
@@ -15,6 +23,7 @@ test('the Japanese landing still renders in Japanese', async ({ page }) => {
 	// The shared chrome is translated too, not just the page body. Phones keep
 	// these links in the footer only, so the header never wraps.
 	const phone = (page.viewportSize()?.width ?? 1280) <= 560;
+	if (phone) await page.locator('#get-utsuwa').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
 	const chrome = phone ? page.getByRole('contentinfo') : page.getByRole('banner');
 	for (const name of ['ドキュメント', 'ブログ']) {
 		await expect(chrome.getByRole('link', { name, exact: true })).toBeVisible();
@@ -103,9 +112,10 @@ test('download page offers each platform on the shared tokens', async ({ page })
 	expect(weight).toBe('500');
 });
 
-test('the landing hero offers download and the browser app', async ({ page }) => {
+test('the landing offers download and the browser app', async ({ page }) => {
 	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Give your AI a body, a voice, a memory, and a home.');
+	await expect(page.getByRole('heading', { level: 1 })).toHaveText('Give your AI a body.');
+	await page.locator('#get-utsuwa').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
 	const main = page.getByRole('main');
 	await expect(main.getByRole('link', { name: 'Download', exact: true }).first()).toHaveAttribute('href', '/download');
 	await expect(main.getByRole('link', { name: 'Try it in your browser' }).first()).toHaveAttribute('href', '/app');
@@ -116,6 +126,7 @@ test('the landing pillars switch with the keyboard', async ({ page }) => {
 	// Phones stack the pillars without tabs, so this runs at desktop width
 	await page.setViewportSize({ width: 1280, height: 800 });
 	await page.goto('/', { waitUntil: 'networkidle' });
+	await openFeatures(page);
 	const tabs = page.getByRole('tablist').getByRole('tab');
 	await expect(tabs).toHaveCount(3);
 	await tabs.first().focus();
@@ -135,6 +146,7 @@ test('the landing fits a phone without sideways scroll', async ({ page }) => {
 test('pillar images never cover their copy on a phone', async ({ page }) => {
 	await page.setViewportSize({ width: 390, height: 844 });
 	await page.goto('/', { waitUntil: 'networkidle' });
+	await openFeatures(page);
 	const overlaps = await page.evaluate(() =>
 		[...document.querySelectorAll('[role="tabpanel"]')].filter((panel) => {
 			const copy = panel.querySelector('.panel-copy')!.getBoundingClientRect();
@@ -152,29 +164,37 @@ test('Japanese headings break at phrases, not mid-word', async ({ page }) => {
 });
 
 for (const mode of ['light', 'dark'] as const) {
-	test(`the hero plays the ${mode} device loop`, async ({ page }) => {
+	test(`the ${mode} device loop only plays in view`, async ({ page }) => {
 		await page.addInitScript((m) => localStorage.setItem('colorMode', m), mode);
 		await page.goto('/', { waitUntil: 'networkidle' });
+		await openFeatures(page);
 		const video = page.locator(`video.hero-video--${mode}`);
 		await expect(video).toBeVisible();
+		await video.scrollIntoViewIfNeeded();
 		await expect.poll(() => video.evaluate((v: HTMLVideoElement) => !v.paused)).toBe(true);
+		await page.locator('#cta-title').scrollIntoViewIfNeeded();
+		await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
 		const other = page.locator(`video.hero-video--${mode === 'light' ? 'dark' : 'light'}`);
 		await expect(other).toBeHidden();
 	});
 }
 
-test('reduced motion keeps the hero on its still frame', async ({ page }) => {
+test('reduced motion keeps the device loop on its still frame', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto('/', { waitUntil: 'networkidle' });
+	await openFeatures(page);
 	const video = page.locator('video.hero-video--light');
+	await video.scrollIntoViewIfNeeded();
 	await expect(video).toBeVisible();
 	await page.waitForTimeout(500);
 	expect(await video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
 });
 
-test('the hero loop can be paused and played again', async ({ page }) => {
+test('the device loop can be paused and played again', async ({ page }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
+	await openFeatures(page);
 	const video = page.locator('video.hero-video--light');
+	await video.scrollIntoViewIfNeeded();
 	await expect.poll(() => video.evaluate((v: HTMLVideoElement) => !v.paused)).toBe(true);
 	await page.getByRole('button', { name: 'Pause video' }).click();
 	await expect.poll(() => video.evaluate((v: HTMLVideoElement) => v.paused)).toBe(true);
@@ -188,6 +208,7 @@ test('the hero loop can be paused and played again', async ({ page }) => {
 
 test('the landing shows the advanced features with live vignettes', async ({ page }) => {
 	await page.goto('/', { waitUntil: 'networkidle' });
+	await openFeatures(page);
 	const section = page.getByRole('region', { name: 'Built deeper than it looks' });
 	await section.scrollIntoViewIfNeeded();
 	for (const name of ['Tools through MCP', 'Memory that recalls by meaning', 'A bond that grows', 'Fully local if you want', 'Reminders that come back', 'Desktop overlay']) {
@@ -203,6 +224,7 @@ test('the landing shows the advanced features with live vignettes', async ({ pag
 test('reduced motion shows each vignette finished and still', async ({ page }) => {
 	await page.emulateMedia({ reducedMotion: 'reduce' });
 	await page.goto('/', { waitUntil: 'networkidle' });
+	await openFeatures(page);
 	const steps = await page.locator('[data-vignette]').evaluateAll((els) =>
 		els.map((el) => ({ step: el.getAttribute('data-step'), last: el.getAttribute('data-last') }))
 	);
@@ -235,6 +257,7 @@ test('posts that used the old window-light art show the abstract thumbnails', as
 
 test('the footer theme toggle speaks Japanese on the Japanese landing', async ({ page }) => {
 	await page.goto('/ja', { waitUntil: 'networkidle' });
+	await page.locator('#get-utsuwa').evaluate((el) => el.scrollIntoView({ behavior: 'instant' }));
 	const toggle = page.getByRole('contentinfo').getByRole('button', { name: /^テーマ/ });
 	await expect(toggle).toHaveAccessibleName('テーマ：システム');
 	await toggle.click();
