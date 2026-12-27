@@ -146,8 +146,23 @@ test('checkHealth maps the health endpoint to a proxy status', async () => {
 	assert.equal(calls[0].url, 'http://localhost:8881/health');
 	assert.ok(calls[0].init.signal instanceof AbortSignal);
 	assert.equal(calls[0].init.headers, undefined);
-	mockFetch(json({}, 503));
+});
+
+test('checkHealth treats only the proxy starting detail as connecting', async () => {
+	mockFetch(json({ detail: 'Proxy is starting' }, 503));
 	assert.equal(await checkHealth('http://box:9000/'), 'connecting');
+	mockFetch(json({ detail: '  Proxy is starting  ' }, 503));
+	assert.equal(await checkHealth('http://box:9000/'), 'connecting');
+	mockFetch(json({ detail: 'Backend not ready' }, 503));
+	assert.equal(await checkHealth('http://box:9000/'), 'disconnected');
+	mockFetch(json({ detail: 'Proxy is starting' }, 500));
+	assert.equal(await checkHealth('http://box:9000/'), 'disconnected');
+	mockFetch(json({}, 503));
+	assert.equal(await checkHealth('http://box:9000/'), 'disconnected');
+	mockFetch(json({ detail: 42 }, 503));
+	assert.equal(await checkHealth('http://box:9000/'), 'disconnected');
+	mockFetch(() => new Response('not json', { status: 503 }));
+	assert.equal(await checkHealth('http://box:9000/'), 'disconnected');
 	mockFetch(json({}, 500));
 	assert.equal(await checkHealth('http://box:9000/'), 'disconnected');
 	mockFetch(() => Promise.reject(new TypeError('Failed to fetch')));

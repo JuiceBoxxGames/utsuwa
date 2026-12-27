@@ -46,11 +46,25 @@ async function failure(res: Response, fallback: string): Promise<Error> {
 	return new Error((err as { detail?: string } | null)?.detail || fallback);
 }
 
+async function healthDetail(res: Response): Promise<string> {
+	try {
+		const body = (await res.json()) as { detail?: unknown } | null;
+		return typeof body?.detail === 'string' ? body.detail.trim() : '';
+	} catch {
+		return '';
+	}
+}
+
 export async function checkHealth(baseUrl: string): Promise<ProxyStatus> {
 	try {
 		const url = baseUrl.replace(/\/v1\/$/, '').replace(/\/+$/, '') + '/health';
 		const res = await providerFetch(url, { signal: AbortSignal.timeout(3000) });
-		return res.ok ? 'connected' : res.status === 503 ? 'connecting' : 'disconnected';
+		if (res.ok) return 'connected';
+		// The proxy answers 503 while it boots; a 503 without that detail means
+		// the backend is not ready, which is an outage rather than startup.
+		const starting =
+			res.status === 503 && (await healthDetail(res)) === 'Proxy is starting';
+		return starting ? 'connecting' : 'disconnected';
 	} catch {
 		return 'disconnected';
 	}
